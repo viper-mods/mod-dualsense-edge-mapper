@@ -14,6 +14,7 @@ mod dispatch;
 mod dualsense_hid;
 mod gesture;
 mod menu;
+mod suppress;
 mod worker;
 
 use alloc::rc::Rc;
@@ -30,7 +31,7 @@ use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.1";
+const MOD_VERSION: &str = "0.1.2";
 const TICK_MS: u64 = 16;
 
 fn load_config(g: &Game<'_>, m_settings: &[(String, String)]) -> Config {
@@ -77,11 +78,13 @@ fn register(m: &mut Mod) {
         let cfg = load_config(g, &toml_settings);
         let (base_n, fn_n) = cfg.bound_count();
         viper::log!(
-            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, base_binds={base_n}, fn_binds={fn_n}, fn_layer={})",
+            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, base_binds={base_n}, fn_binds={fn_n}, fn_layer={}, override_tp={})",
             cfg.enabled,
-            cfg.fn_layer_mode.label()
+            cfg.fn_layer_mode.label(),
+            cfg.override_tp_click.label()
         );
         st_start.borrow_mut().cfg = cfg;
+        suppress::set_game_ready(true);
         worker::ensure_started();
 
         #[cfg(feature = "test-hook")]
@@ -108,6 +111,7 @@ fn register(m: &mut Mod) {
             disp.tick(now);
 
             if !cfg.enabled {
+                suppress::update_mask(&cfg, false, false, &dualsense_hid::ParsedReport::default(), now);
                 let releases = tr_tick.borrow_mut().reset();
                 for ev in releases {
                     disp.apply_event(g, &cfg, ev, now, false);
@@ -118,6 +122,7 @@ fn register(m: &mut Mod) {
 
             let snap = worker::latest_snapshot();
             if !snap.connected {
+                suppress::update_mask(&cfg, false, false, &snap.parsed, now);
                 let releases = tr_tick.borrow_mut().reset();
                 for ev in releases {
                     disp.apply_event(g, &cfg, ev, now, false);
@@ -126,6 +131,8 @@ fn register(m: &mut Mod) {
             }
 
             let menu_blocking = viper_rt::bus::any_menu_blocking(now);
+            suppress::update_mask(&cfg, true, menu_blocking, &snap.parsed, now);
+            suppress::apply_now();
             let events = tr_tick.borrow_mut().update(&snap.parsed, now, cfg.gesture_params());
             for ev in events {
                 disp.apply_event(g, &cfg, ev, now, menu_blocking);
@@ -142,6 +149,7 @@ fn register(m: &mut Mod) {
     let dp_unload = dispatcher.clone();
     m.on_unload(move |_g| {
         viper::log!("dualsense-edge-mapper: unloading — releasing held keys and closing HID");
+        suppress::set_game_ready(false);
         dp_unload.borrow_mut().release_all();
         worker::stop();
         Ok(())
@@ -263,9 +271,11 @@ mod test_hook {
         LAST_LOG_MS.store(now, Ordering::Relaxed);
         let taps = dispatch::bus_key_taps();
         viper::log!(
-            "dualsense-edge-mapper: test diag polls={} dispatched={} bus_taps(PgDn={},F9={},Home={},F10={})",
+            "dualsense-edge-mapper: test diag polls={} dispatched={} suppress_mask=0x{:x} suppress_calls={} bus_taps(PgDn={},F9={},Home={},F10={})",
             worker::poll_count(),
             dispatch::dispatch_count(),
+            suppress::active_mask(),
+            suppress::suppress_call_count(),
             taps[0x22],
             taps[0x78],
             taps[0x24],

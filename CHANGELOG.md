@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.2
+
+- **Native Touchpad Click Override (`Override Native Touchpad Click`, ON by default when bound):**
+  - Suppresses GTA VI's built-in Touchpad Click / Change View controls (`INPUT_NEXT_CAMERA` `0x7F8D09B8`, `INPUT_PREV_CAMERA` `0x098C0832`, `INPUT_SWITCH_CAMERA` `0x9EFB5650`, `INPUT_CINEMATIC_CAM` `0x620A6C5E`, `INPUT_SCRIPT_SELECT` `0xC8722109`) at 125 Hz via GTA VI's lock-protected `DISABLE_CONTROL_ACTION` (`disable_related = false`, zero hook conflicts with Aircraft Tools / Universal Wheel / Manual Transmission).
+  - Clicking any mapped touchpad quadrant now fires ONLY your mapped action without switching the camera!
+  - Configurable in both the VIper Launcher UI and in-game **Edge Settings** (`When Bound` default / `Smart Touch` for bound-quadrant-only + 450 ms release grace / `Always` / `Off`).
+- **Optional Native Action Suppression for Regular DualSense Buttons (`Suppress Native Action (Regular Buttons)`):**
+  - Opt-in toggle (default `Off`) that suppresses the built-in GTA VI control actions underneath any mapped regular DualSense button (`Cross`, `Circle`, `Square`, `Triangle`, `D-Pad`, `L1/R1/L2/R2`, `L3/R3`, `Create`, `Options`), automatically pausing while any VIper menu is open so menu navigation stays untouched.
+
 ## v0.1.1
 
 - **Full Regular DualSense Button Remapping (74 Total Mappable Slots):**

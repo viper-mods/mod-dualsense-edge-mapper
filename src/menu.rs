@@ -249,6 +249,11 @@ impl EdgeMenu {
 
     fn settings_rows(cfg: &Config) -> Vec<Row> {
         vec![
+            Row::action("Override Native Touchpad")
+                .detail(cfg.override_tp_click.label())
+                .description("Block GTA VI Change View when touchpad clicks are mapped (When Bound / Smart Touch / Always / Off)"),
+            Row::toggle("Suppress Mapped Buttons", cfg.suppress_regular_btns)
+                .description("Also block native GTA VI actions for any bound regular button (Cross/Circle/D-Pad/L1/R1/L3/R3/etc.)"),
             Row::action("Swipe Threshold")
                 .detail(format!("{} px", cfg.swipe_threshold_px))
                 .description("Minimum finger travel (on 1920x1080) to trigger a 1F or 2F swipe (default 260 px)"),
@@ -264,7 +269,7 @@ impl EdgeMenu {
             Row::toggle("Pause Keys In Menus", cfg.pause_in_menus)
                 .description("Pause mapped keyboard keys while any VIper menu is open (direct Bus Menu binds still work)"),
             Row::action("Log Raw HID Report Snapshot")
-                .description("Write controller VID/PID, transport, 44-byte raw HID hex & buttons2 bits to log"),
+                .description("Write controller VID/PID, transport, 44-byte raw HID hex & override state to log"),
         ]
     }
 
@@ -457,6 +462,15 @@ impl MenuHandler for EdgeMenu {
                     0 => {
                         let cfg = {
                             let mut st = self.state.borrow_mut();
+                            st.cfg.override_tp_click = st.cfg.override_tp_click.next();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    2 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
                             st.cfg.swipe_threshold_px = if st.cfg.swipe_threshold_px >= 600 {
                                 140
                             } else {
@@ -467,7 +481,7 @@ impl MenuHandler for EdgeMenu {
                         save_config(g, &cfg);
                         self.refresh_page(menu);
                     }
-                    1 => {
+                    3 => {
                         let cfg = {
                             let mut st = self.state.borrow_mut();
                             st.cfg.tap_mode = st.cfg.tap_mode.toggle();
@@ -476,7 +490,7 @@ impl MenuHandler for EdgeMenu {
                         save_config(g, &cfg);
                         self.refresh_page(menu);
                     }
-                    2 => {
+                    4 => {
                         let cfg = {
                             let mut st = self.state.borrow_mut();
                             st.cfg.tap_max_ms = if st.cfg.tap_max_ms >= 550 {
@@ -489,7 +503,7 @@ impl MenuHandler for EdgeMenu {
                         save_config(g, &cfg);
                         self.refresh_page(menu);
                     }
-                    3 => {
+                    5 => {
                         let cfg = {
                             let mut st = self.state.borrow_mut();
                             st.cfg.pulse_ms = if st.cfg.pulse_ms >= 200 {
@@ -502,7 +516,7 @@ impl MenuHandler for EdgeMenu {
                         save_config(g, &cfg);
                         self.refresh_page(menu);
                     }
-                    5 => {
+                    7 => {
                         let snap = worker::latest_snapshot();
                         let st = self.state.borrow();
                         let p = &snap.parsed;
@@ -516,6 +530,13 @@ impl MenuHandler for EdgeMenu {
                             snap.transport.label(),
                             snap.reports,
                             snap.note
+                        );
+                        viper::log!(
+                            "  override: tp_click={} suppress_regular={} active_mask=0x{:x} suppress_calls={}",
+                            st.cfg.override_tp_click.label(),
+                            st.cfg.suppress_regular_btns,
+                            crate::suppress::active_mask(),
+                            crate::suppress::suppress_call_count()
                         );
                         viper::log!(
                             "  parsed: rid=0x{:02x} len={} b0=0x{:02x} b1=0x{:02x} b2=0x{:02x} (bin={:08b}) ps={} mute={} fnL={} fnR={} L4={} R4={} tpClick={}",
@@ -567,7 +588,8 @@ impl MenuHandler for EdgeMenu {
                     let mut st = self.state.borrow_mut();
                     match (page, row) {
                         (PAGE_MAIN, 0) => st.cfg.enabled = on,
-                        (PAGE_SETTINGS, 4) => st.cfg.pause_in_menus = on,
+                        (PAGE_SETTINGS, 1) => st.cfg.suppress_regular_btns = on,
+                        (PAGE_SETTINGS, 6) => st.cfg.pause_in_menus = on,
                         _ => {}
                     }
                     st.cfg.clone()

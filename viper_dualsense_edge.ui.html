@@ -456,6 +456,27 @@
       </div>
       <div class="row">
         <div class="row-info">
+          <strong>Override Native Touchpad Click</strong>
+          <span>Blocks GTA VI's built-in Change View camera switch so touchpad quadrant clicks trigger only your mapped action.</span>
+        </div>
+        <div class="ctrl">
+          <select id="override_tp_click">
+            <option value="1">When Bound (Recommended)</option>
+            <option value="2">Smart Touch (Bound Quadrant Only)</option>
+            <option value="3">Always Block Native Click</option>
+            <option value="0">Off (Keep Change View)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Suppress Native Action (Regular Buttons)</strong>
+          <span>When enabled, any mapped regular DualSense button (Cross/Circle/D-Pad/L1/R1/L3/R3/Create/Options) suppresses its built-in GTA VI action.</span>
+        </div>
+        <div class="ctrl"><input type="checkbox" id="suppress_regular_btns" /></div>
+      </div>
+      <div class="row">
+        <div class="row-info">
           <strong>Fn Shift Layer</strong>
           <span>Hold Fn Left/Right to access 36 Fn-Layer bindings across paddles, touchpad &amp; all buttons (solo tap still fires Fn!).</span>
         </div>
@@ -603,7 +624,9 @@
     tap_mode: 0,
     pulse_ms: 65,
     fn_layer_mode: 0,
-    pause_in_menus: true
+    pause_in_menus: true,
+    override_tp_click: 1,
+    suppress_regular_btns: false
   };
 
   let parsedDoc = { mod: {} };
@@ -757,6 +780,8 @@
     $("tap_max_ms").value = String(m.tap_max_ms !== undefined ? Number(m.tap_max_ms) : DEFAULTS.tap_max_ms);
     $("pulse_ms").value = String(m.pulse_ms !== undefined ? Number(m.pulse_ms) : DEFAULTS.pulse_ms);
     $("pause_in_menus").checked = m.pause_in_menus !== undefined ? !!m.pause_in_menus : DEFAULTS.pause_in_menus;
+    $("override_tp_click").value = String(m.override_tp_click !== undefined ? Number(m.override_tp_click) : DEFAULTS.override_tp_click);
+    $("suppress_regular_btns").checked = m.suppress_regular_btns !== undefined ? !!m.suppress_regular_btns : DEFAULTS.suppress_regular_btns;
     updatePills();
     renderDiagram();
   }
@@ -770,6 +795,8 @@
     m.tap_max_ms = Number($("tap_max_ms").value);
     m.pulse_ms = Number($("pulse_ms").value);
     m.pause_in_menus = $("pause_in_menus").checked;
+    m.override_tp_click = Number($("override_tp_click").value);
+    m.suppress_regular_btns = $("suppress_regular_btns").checked;
     updatePills();
     scheduleSave();
   }
@@ -918,7 +945,7 @@
   });
 
   // Wire settings inputs
-  ["enabled", "fn_layer_mode", "tap_mode", "swipe_threshold_px", "tap_max_ms", "pulse_ms", "pause_in_menus"].forEach((id) => {
+  ["enabled", "fn_layer_mode", "tap_mode", "swipe_threshold_px", "tap_max_ms", "pulse_ms", "pause_in_menus", "override_tp_click", "suppress_regular_btns"].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.addEventListener("input", collectSettings);

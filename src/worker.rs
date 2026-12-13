@@ -177,8 +177,17 @@ mod imp {
     unsafe extern "system" fn thread_main(_param: *mut c_void) -> u32 {
         let sleep_fn: Option<SleepFn> = kernel("Sleep").map(|p| core::mem::transmute(p));
         let mut idle_ticks = 0u32;
+        let mut suppress_div = 0u32;
         while !STOP.load(Acquire) {
             let connected = poll_once(&mut idle_ticks);
+            if connected {
+                // Keep native GTA VI control overrides active at ~125 Hz (every 8 ms) so
+                // `DISABLE_CONTROL_ACTION` never expires between 60/120 FPS frames.
+                suppress_div = suppress_div.wrapping_add(1);
+                if suppress_div & 1 == 0 {
+                    crate::suppress::apply_now();
+                }
+            }
             if let Some(sl) = sleep_fn {
                 sl(if connected { POLL_CONNECTED_MS } else { POLL_SEARCH_MS });
             }

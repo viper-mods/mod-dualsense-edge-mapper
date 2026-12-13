@@ -282,6 +282,50 @@ pub const QUICK_BINDS: &[&str] = &[
     "Tab",
 ];
 
+/// How native GTA VI Touchpad Click (Change View / `INPUT_NEXT_CAMERA`) is overridden.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum OverrideTouchpadMode {
+    /// Leave GTA VI's native Touchpad Click (Change View) untouched.
+    Off = 0,
+    /// Suppress native Change View whenever any Touchpad Click quadrant is bound (default).
+    #[default]
+    WhenBound = 1,
+    /// Suppress native Change View only while touching/clicking a bound quadrant (+450 ms grace).
+    SmartTouch = 2,
+    /// Always suppress native Touchpad Click while the mapper is enabled.
+    Always = 3,
+}
+
+impl OverrideTouchpadMode {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Off,
+            2 => Self::SmartTouch,
+            3 => Self::Always,
+            _ => Self::WhenBound,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::WhenBound => Self::SmartTouch,
+            Self::SmartTouch => Self::Always,
+            Self::Always => Self::Off,
+            Self::Off => Self::WhenBound,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::WhenBound => "When Bound",
+            Self::SmartTouch => "Smart Touch",
+            Self::Always => "Always",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub enabled: bool,
@@ -291,6 +335,8 @@ pub struct Config {
     pub pulse_ms: u16,
     pub fn_layer_mode: FnLayerMode,
     pub pause_in_menus: bool,
+    pub override_tp_click: OverrideTouchpadMode,
+    pub suppress_regular_btns: bool,
     pub base_binds: [ActionBind; INPUT_COUNT],
     pub fn_binds: [ActionBind; INPUT_COUNT],
 }
@@ -305,6 +351,8 @@ impl Default for Config {
             pulse_ms: 65,
             fn_layer_mode: FnLayerMode::Off,
             pause_in_menus: true,
+            override_tp_click: OverrideTouchpadMode::WhenBound,
+            suppress_regular_btns: false,
             base_binds: core::array::from_fn(|_| ActionBind::None),
             fn_binds: core::array::from_fn(|_| ActionBind::None),
         }
@@ -353,6 +401,14 @@ impl Config {
         kv.push((String::from("dsedge.pulse_ms"), format!("{}", self.pulse_ms)));
         kv.push((String::from("dsedge.fn_layer"), format!("{}", self.fn_layer_mode as u8)));
         kv.push((String::from("dsedge.pause_menus"), b(self.pause_in_menus)));
+        kv.push((
+            String::from("dsedge.override_tp_click"),
+            format!("{}", self.override_tp_click as u8),
+        ));
+        kv.push((
+            String::from("dsedge.suppress_regular_btns"),
+            b(self.suppress_regular_btns),
+        ));
         for id in InputId::ALL {
             kv.push((format!("dsedge.bind.{}", id.key()), self.base_binds[id as usize].encode()));
             kv.push((format!("dsedge.fn.{}", id.key()), self.fn_binds[id as usize].encode()));
@@ -405,6 +461,18 @@ impl Config {
         {
             self.pause_in_menus = v;
         }
+        if let Some(v) = get("dsedge.override_tp_click")
+            .or_else(|| get("override_tp_click"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.override_tp_click = OverrideTouchpadMode::from_u8(v);
+        }
+        if let Some(v) = get("dsedge.suppress_regular_btns")
+            .or_else(|| get("suppress_regular_btns"))
+            .and_then(parse_bool)
+        {
+            self.suppress_regular_btns = v;
+        }
         for id in InputId::ALL {
             let k1 = format!("dsedge.bind.{}", id.key());
             let k2 = format!("bind_{}", id.key());
@@ -429,6 +497,8 @@ impl Config {
             String::from("pulse_ms"),
             String::from("fn_layer_mode"),
             String::from("pause_in_menus"),
+            String::from("override_tp_click"),
+            String::from("suppress_regular_btns"),
         ];
         for id in InputId::ALL {
             keys.push(format!("bind_{}", id.key()));
@@ -510,6 +580,8 @@ mod tests {
             ("fn_dpad_up", "PageUp"),
             ("bind_l1", "Q"),
             ("fn_r3", "End"),
+            ("override_tp_click", "2"),
+            ("suppress_regular_btns", "true"),
         ];
         let mut from_toml = Config::default();
         from_toml.apply_kv(|k| toml_pairs.iter().find(|(pk, _)| *pk == k).map(|(_, v)| *v));
@@ -523,5 +595,7 @@ mod tests {
         assert_eq!(from_toml.fn_binds[InputId::DpadUp as usize], ActionBind::parse("PageUp"));
         assert_eq!(from_toml.base_binds[InputId::L1 as usize], ActionBind::parse("Q"));
         assert_eq!(from_toml.fn_binds[InputId::R3 as usize], ActionBind::parse("End"));
+        assert_eq!(from_toml.override_tp_click, OverrideTouchpadMode::SmartTouch);
+        assert!(from_toml.suppress_regular_btns);
     }
 }
