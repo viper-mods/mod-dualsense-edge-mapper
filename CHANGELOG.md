@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.1.1
+
+- **Full Regular DualSense Button Remapping (74 Total Mappable Slots):**
+  - Added remappable slots for **ALL 18 regular DualSense buttons** in both **USB (`0x01`)** and **Bluetooth (`0x31` / Simple `0x01`)** HID reports:
+    - **System:** `PS Button`, `Mute Button`, `Create (Share)`, `Options`
+    - **Face Buttons:** `Cross (X)`, `Circle (O)`, `Square`, `Triangle`
+    - **D-Pad:** `D-Pad Up`, `D-Pad Down`, `D-Pad Left`, `D-Pad Right` (full 8-way hat decoding including diagonals)
+    - **Shoulders, Triggers & Sticks:** `L1`, `R1`, `L2 (Digital)`, `R2 (Digital)`, `L3 (Left Stick)`, `R3 (Right Stick)`
+  - Every regular button works cleanly on **BOTH the Base Layer (38 slots) AND the Fn Shift Layer (36 slots)** — e.g. bind `PS` or `Mute` directly without interfering with gameplay, or hold `Fn Left`/`Fn Right` + any regular face/D-pad/shoulder button for instant secondary combos.
+  - 100% backwards-compatible with all `v0.1.0` bindings and settings.
+- **Upgraded Interactive Visual Launcher UI (`viper_dualsense_edge.ui.html`):**
+  - Expanded the clickable DualSense Edge diagram with top shoulder triggers (`L2`/`L1`/`R1`/`R2`), left D-Pad cross + `Create`, right Face button diamond + `Options`, center `L3`/`Fn Left`/`PS`/`Mute`/`Fn Right`/`R3` strip, back paddles (`L4`/`R4`), and Touchpad quadrants + 1-Finger/2-Finger swipes.
+- **Upgraded In-Game VIper Menu:**
+  - Added **Edge & System Buttons**, **Face, D-Pad & Shoulders**, and organized **Fn Shift Layer** subpages (`Fn + Edge & Sys`, `Fn + Face/Shldr`, `Fn + Touchpad`), plus live readout for every regular button.
+
 ## v0.1.0
 
 - **Initial release of DualSense Edge & Touchpad Mapper (`viper_dualsense_edge_mapper.dll`).**

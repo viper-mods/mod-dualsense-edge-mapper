@@ -78,46 +78,79 @@
 
   /* Interactive Visual DualSense Edge Diagram */
   .edge-stage {
-    display: grid; grid-template-columns: 1fr; gap: 12px;
+    display: grid; grid-template-columns: 1fr; gap: 10px;
     background: radial-gradient(circle at 50% 25%, rgba(96, 165, 250, 0.11), rgba(10, 14, 22, 0.72));
-    border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    border: 1px solid var(--border); border-radius: 12px; padding: 12px;
   }
-  .tp-shell { display: grid; grid-template-columns: 52px 1fr 52px; grid-template-rows: 34px 1fr 34px; gap: 6px; align-items: center; justify-items: center; max-width: 520px; width: 100%; margin: 0 auto; }
+  .shoulder-row {
+    display: grid; grid-template-columns: 1fr 1fr 0.7fr 1fr 1fr; gap: 8px;
+    max-width: 720px; width: 100%; margin: 0 auto; align-items: center;
+  }
+  .face-row {
+    display: grid; grid-template-columns: 158px 1fr 158px; gap: 10px;
+    max-width: 740px; width: 100%; margin: 0 auto; align-items: center;
+  }
+  .side-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .mini-top-btn {
+    border-radius: 7px; border: 1px solid var(--border); background: rgba(255,255,255,0.05);
+    color: var(--text); padding: 4px 6px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .cross-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 42px);
+    gap: 4px; align-items: stretch; justify-items: stretch;
+  }
+  .pad-btn {
+    border-radius: 8px; border: 1px solid var(--border); background: rgba(255,255,255,0.05);
+    color: var(--text); padding: 3px 4px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    min-width: 0; overflow: hidden;
+  }
+  .pad-btn .slot-name { font-size: 10px; }
+  .pad-btn .slot-val { font-size: 10.5px; }
+  .pad-btn:hover, .mini-top-btn:hover { border-color: var(--accent); background: rgba(96, 165, 250, 0.2); }
+  .tp-shell { display: grid; grid-template-columns: 46px 1fr 46px; grid-template-rows: 32px 1fr 32px; gap: 5px; align-items: center; justify-items: center; width: 100%; margin: 0 auto; }
   .swipe-btn {
-    width: 100%; height: 100%; min-height: 32px; border-radius: 8px;
+    width: 100%; height: 100%; min-height: 30px; border-radius: 8px;
     background: rgba(167, 139, 250, 0.12); border: 1px solid rgba(167, 139, 250, 0.32);
-    color: var(--text); cursor: pointer; font-size: 11px; font-weight: 600;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 6px;
+    color: var(--text); cursor: pointer; font-size: 10.5px; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 4px;
+    min-width: 0; overflow: hidden;
   }
   .swipe-btn:hover, .quad:hover, .edge-btn:hover, .pill-slot:hover { border-color: var(--accent); background: rgba(96, 165, 250, 0.2); }
   .selected-slot { border-color: #38bdf8 !important; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.22) !important; }
   .has-bind { border-color: rgba(52, 211, 153, 0.55) !important; }
   .tp-grid {
-    grid-column: 2; grid-row: 2; width: 100%; min-height: 124px;
-    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px;
-    padding: 8px; border-radius: 12px;
+    grid-column: 2; grid-row: 2; width: 100%; min-height: 112px;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 5px;
+    padding: 6px; border-radius: 11px;
     background: rgba(12, 16, 26, 0.92); border: 1px solid rgba(255, 255, 255, 0.16);
   }
   .quad {
     border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.04); color: var(--text);
-    cursor: pointer; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    cursor: pointer; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 0; overflow: hidden;
   }
-  .slot-name { font-size: 11px; color: var(--muted); font-weight: 600; }
-  .slot-val { font-size: 12px; color: #fff; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .edge-lower {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 620px; width: 100%; margin: 0 auto;
+  .slot-name { font-size: 10.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .slot-val { font-size: 11.5px; color: #fff; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .center-strip {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 720px; width: 100%; margin: 0 auto;
+  }
+  .paddle-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 480px; width: 100%; margin: 0 auto;
   }
   .edge-btn {
     border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05);
-    color: var(--text); padding: 9px 8px; cursor: pointer;
-    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: var(--text); padding: 7px 6px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; overflow: hidden;
   }
-  .twof-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 620px; width: 100%; margin: 0 auto; }
+  .edge-btn.sys-hi { background: rgba(96, 165, 250, 0.1); border-color: rgba(96, 165, 250, 0.32); }
+  .twof-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 720px; width: 100%; margin: 0 auto; }
   .pill-slot {
     border-radius: 8px; border: 1px solid rgba(167, 139, 250, 0.28); background: rgba(167, 139, 250, 0.09);
     color: var(--text); padding: 6px 8px; cursor: pointer;
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; overflow: hidden;
   }
 
   /* Active Slot Editor */
@@ -161,8 +194,10 @@
   }
   .bind-item:hover { border-color: var(--border-hi); }
   .status-bar { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-  @media (max-width: 620px) {
-    .edge-lower, .twof-row, .bind-table { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 680px) {
+    .face-row { grid-template-columns: 1fr; }
+    .center-strip { grid-template-columns: repeat(3, 1fr); }
+    .twof-row, .bind-table { grid-template-columns: repeat(2, 1fr); }
     .editor-controls { grid-template-columns: 1fr; }
   }
 </style>
@@ -186,8 +221,8 @@
     <div class="card-body">
       <div class="toolbar">
         <div class="tabs">
-          <button class="tab active" id="layerBase">Base Layer (20)</button>
-          <button class="tab" id="layerFn">Fn Shift Layer (18)</button>
+          <button class="tab active" id="layerBase">Base Layer (38)</button>
+          <button class="tab" id="layerFn">Fn Shift Layer (36)</button>
         </div>
         <div class="tabs">
           <button class="tab active" id="tpModeClick">Touchpad: Clicks</button>
@@ -196,70 +231,176 @@
       </div>
 
       <div class="edge-stage">
-        <div class="tp-shell">
-          <div></div>
-          <button class="swipe-btn" data-slot="swipe_up">
-            <span class="slot-name">&#8593; Swipe Up</span>
-            <span class="slot-val" id="v_swipe_up">None</span>
+        <!-- Top Shoulders & Triggers -->
+        <div class="shoulder-row">
+          <button class="edge-btn" data-slot="l2">
+            <span class="slot-name">L2 (Digital)</span>
+            <span class="slot-val" id="v_l2">None</span>
           </button>
-          <div></div>
-
-          <button class="swipe-btn" data-slot="swipe_left">
-            <span class="slot-name">&#8592; Left</span>
-            <span class="slot-val" id="v_swipe_left">None</span>
+          <button class="edge-btn" data-slot="l1">
+            <span class="slot-name">L1</span>
+            <span class="slot-val" id="v_l1">None</span>
           </button>
-
-          <div class="tp-grid">
-            <button class="quad" id="qTL" data-slot="tp_click_tl">
-              <span class="slot-name" id="n_qTL">Click Top-Left</span>
-              <span class="slot-val" id="v_qTL">None</span>
-            </button>
-            <button class="quad" id="qTR" data-slot="tp_click_tr">
-              <span class="slot-name" id="n_qTR">Click Top-Right</span>
-              <span class="slot-val" id="v_qTR">None</span>
-            </button>
-            <button class="quad" id="qBL" data-slot="tp_click_bl">
-              <span class="slot-name" id="n_qBL">Click Bottom-Left</span>
-              <span class="slot-val" id="v_qBL">None</span>
-            </button>
-            <button class="quad" id="qBR" data-slot="tp_click_br">
-              <span class="slot-name" id="n_qBR">Click Bottom-Right</span>
-              <span class="slot-val" id="v_qBR">None</span>
-            </button>
-          </div>
-
-          <button class="swipe-btn" data-slot="swipe_right">
-            <span class="slot-name">Right &#8594;</span>
-            <span class="slot-val" id="v_swipe_right">None</span>
+          <div style="text-align:center; font-size:10px; color:var(--muted); font-weight:600; letter-spacing:0.6px;">DUALSENSE EDGE</div>
+          <button class="edge-btn" data-slot="r1">
+            <span class="slot-name">R1</span>
+            <span class="slot-val" id="v_r1">None</span>
           </button>
-
-          <div></div>
-          <button class="swipe-btn" data-slot="swipe_down">
-            <span class="slot-name">&#8595; Swipe Down</span>
-            <span class="slot-val" id="v_swipe_down">None</span>
+          <button class="edge-btn" data-slot="r2">
+            <span class="slot-name">R2 (Digital)</span>
+            <span class="slot-val" id="v_r2">None</span>
           </button>
-          <div></div>
         </div>
 
-        <div class="edge-lower">
-          <button class="edge-btn" data-slot="paddle_left">
-            <span class="slot-name">Back Paddle L4</span>
-            <span class="slot-val" id="v_paddle_left">None</span>
+        <!-- Main Face: D-Pad + Touchpad + Face Buttons -->
+        <div class="face-row">
+          <div class="side-col">
+            <button class="mini-top-btn" data-slot="create">
+              <span class="slot-name">Create (Share)</span>
+              <span class="slot-val" id="v_create">None</span>
+            </button>
+            <div class="cross-grid">
+              <div></div>
+              <button class="pad-btn" data-slot="dpad_up">
+                <span class="slot-name">&#9650; Up</span>
+                <span class="slot-val" id="v_dpad_up">None</span>
+              </button>
+              <div></div>
+              <button class="pad-btn" data-slot="dpad_left">
+                <span class="slot-name">&#9664; Lt</span>
+                <span class="slot-val" id="v_dpad_left">None</span>
+              </button>
+              <div style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted);">D-PAD</div>
+              <button class="pad-btn" data-slot="dpad_right">
+                <span class="slot-name">Rt &#9654;</span>
+                <span class="slot-val" id="v_dpad_right">None</span>
+              </button>
+              <div></div>
+              <button class="pad-btn" data-slot="dpad_down">
+                <span class="slot-name">&#9660; Dn</span>
+                <span class="slot-val" id="v_dpad_down">None</span>
+              </button>
+              <div></div>
+            </div>
+          </div>
+
+          <div class="tp-shell">
+            <div></div>
+            <button class="swipe-btn" data-slot="swipe_up">
+              <span class="slot-name">&#8593; Swipe Up</span>
+              <span class="slot-val" id="v_swipe_up">None</span>
+            </button>
+            <div></div>
+
+            <button class="swipe-btn" data-slot="swipe_left">
+              <span class="slot-name">&#8592; Lt</span>
+              <span class="slot-val" id="v_swipe_left">None</span>
+            </button>
+
+            <div class="tp-grid">
+              <button class="quad" id="qTL" data-slot="tp_click_tl">
+                <span class="slot-name" id="n_qTL">Click TL</span>
+                <span class="slot-val" id="v_qTL">None</span>
+              </button>
+              <button class="quad" id="qTR" data-slot="tp_click_tr">
+                <span class="slot-name" id="n_qTR">Click TR</span>
+                <span class="slot-val" id="v_qTR">None</span>
+              </button>
+              <button class="quad" id="qBL" data-slot="tp_click_bl">
+                <span class="slot-name" id="n_qBL">Click BL</span>
+                <span class="slot-val" id="v_qBL">None</span>
+              </button>
+              <button class="quad" id="qBR" data-slot="tp_click_br">
+                <span class="slot-name" id="n_qBR">Click BR</span>
+                <span class="slot-val" id="v_qBR">None</span>
+              </button>
+            </div>
+
+            <button class="swipe-btn" data-slot="swipe_right">
+              <span class="slot-name">Rt &#8594;</span>
+              <span class="slot-val" id="v_swipe_right">None</span>
+            </button>
+
+            <div></div>
+            <button class="swipe-btn" data-slot="swipe_down">
+              <span class="slot-name">&#8595; Swipe Down</span>
+              <span class="slot-val" id="v_swipe_down">None</span>
+            </button>
+            <div></div>
+          </div>
+
+          <div class="side-col">
+            <button class="mini-top-btn" data-slot="options">
+              <span class="slot-name">Options</span>
+              <span class="slot-val" id="v_options">None</span>
+            </button>
+            <div class="cross-grid">
+              <div></div>
+              <button class="pad-btn" data-slot="triangle">
+                <span class="slot-name">&#9651; Tri</span>
+                <span class="slot-val" id="v_triangle">None</span>
+              </button>
+              <div></div>
+              <button class="pad-btn" data-slot="square">
+                <span class="slot-name">&#9633; Sq</span>
+                <span class="slot-val" id="v_square">None</span>
+              </button>
+              <div style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted);">FACE</div>
+              <button class="pad-btn" data-slot="circle">
+                <span class="slot-name">&#9711; Cir</span>
+                <span class="slot-val" id="v_circle">None</span>
+              </button>
+              <div></div>
+              <button class="pad-btn" data-slot="cross">
+                <span class="slot-name">&#10005; X</span>
+                <span class="slot-val" id="v_cross">None</span>
+              </button>
+              <div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Sticks, Fn, PS & Mute Strip -->
+        <div class="center-strip">
+          <button class="edge-btn" data-slot="l3">
+            <span class="slot-name">L3 Stick</span>
+            <span class="slot-val" id="v_l3">None</span>
           </button>
           <button class="edge-btn" data-slot="fn_left" id="btnFnLeft">
             <span class="slot-name">Fn Left</span>
             <span class="slot-val" id="v_fn_left">None</span>
           </button>
+          <button class="edge-btn sys-hi" data-slot="ps">
+            <span class="slot-name">PS Button</span>
+            <span class="slot-val" id="v_ps">None</span>
+          </button>
+          <button class="edge-btn sys-hi" data-slot="mute">
+            <span class="slot-name">Mute Button</span>
+            <span class="slot-val" id="v_mute">None</span>
+          </button>
           <button class="edge-btn" data-slot="fn_right" id="btnFnRight">
             <span class="slot-name">Fn Right</span>
             <span class="slot-val" id="v_fn_right">None</span>
           </button>
+          <button class="edge-btn" data-slot="r3">
+            <span class="slot-name">R3 Stick</span>
+            <span class="slot-val" id="v_r3">None</span>
+          </button>
+        </div>
+
+        <!-- Back Paddles (Edge) -->
+        <div class="paddle-row">
+          <button class="edge-btn" data-slot="paddle_left">
+            <span class="slot-name">Left Back Paddle (L4)</span>
+            <span class="slot-val" id="v_paddle_left">None</span>
+          </button>
           <button class="edge-btn" data-slot="paddle_right">
-            <span class="slot-name">Back Paddle R4</span>
+            <span class="slot-name">Right Back Paddle (R4)</span>
             <span class="slot-val" id="v_paddle_right">None</span>
           </button>
         </div>
 
+        <!-- 2-Finger Swipes -->
         <div class="twof-row">
           <button class="pill-slot" data-slot="swipe2_up">
             <span class="slot-name">2F &#8593; Up</span>
@@ -316,7 +457,7 @@
       <div class="row">
         <div class="row-info">
           <strong>Fn Shift Layer</strong>
-          <span>Hold Fn Left/Right to access the 18 Fn-Layer bindings (quick solo tap still fires Fn!).</span>
+          <span>Hold Fn Left/Right to access 36 Fn-Layer bindings across paddles, touchpad &amp; all buttons (solo tap still fires Fn!).</span>
         </div>
         <div class="ctrl">
           <select id="fn_layer_mode">
@@ -403,6 +544,24 @@
     { key: "fn_right", label: "Fn Right", fnEligible: false },
     { key: "paddle_left", label: "Left Back Paddle (L4)", fnEligible: true },
     { key: "paddle_right", label: "Right Back Paddle (R4)", fnEligible: true },
+    { key: "ps", label: "PS Button", fnEligible: true },
+    { key: "mute", label: "Mute Button", fnEligible: true },
+    { key: "create", label: "Create (Share)", fnEligible: true },
+    { key: "options", label: "Options", fnEligible: true },
+    { key: "dpad_up", label: "D-Pad Up", fnEligible: true },
+    { key: "dpad_down", label: "D-Pad Down", fnEligible: true },
+    { key: "dpad_left", label: "D-Pad Left", fnEligible: true },
+    { key: "dpad_right", label: "D-Pad Right", fnEligible: true },
+    { key: "cross", label: "Cross (X)", fnEligible: true },
+    { key: "circle", label: "Circle (O)", fnEligible: true },
+    { key: "square", label: "Square", fnEligible: true },
+    { key: "triangle", label: "Triangle", fnEligible: true },
+    { key: "l1", label: "L1", fnEligible: true },
+    { key: "r1", label: "R1", fnEligible: true },
+    { key: "l2", label: "L2 (Digital)", fnEligible: true },
+    { key: "r2", label: "R2 (Digital)", fnEligible: true },
+    { key: "l3", label: "L3 (Left Stick)", fnEligible: true },
+    { key: "r3", label: "R3 (Right Stick)", fnEligible: true },
     { key: "tp_click_tl", label: "TP Click Top-Left", fnEligible: true },
     { key: "tp_click_tr", label: "TP Click Top-Right", fnEligible: true },
     { key: "tp_click_bl", label: "TP Click Bottom-Left", fnEligible: true },
@@ -520,10 +679,10 @@
     const qPrefix = tpView === "click" ? "tp_click_" : "tp_tap_";
     const qTitle = tpView === "click" ? "Click " : "Tap ";
     const quads = [
-      ["qTL", qPrefix + "tl", qTitle + "Top-Left"],
-      ["qTR", qPrefix + "tr", qTitle + "Top-Right"],
-      ["qBL", qPrefix + "bl", qTitle + "Bottom-Left"],
-      ["qBR", qPrefix + "br", qTitle + "Bottom-Right"]
+      ["qTL", qPrefix + "tl", qTitle + "TL"],
+      ["qTR", qPrefix + "tr", qTitle + "TR"],
+      ["qBL", qPrefix + "bl", qTitle + "BL"],
+      ["qBR", qPrefix + "br", qTitle + "BR"]
     ];
     quads.forEach(([id, slot, name]) => {
       const btn = $(id);
@@ -538,7 +697,11 @@
     const directSlots = [
       "swipe_up", "swipe_down", "swipe_left", "swipe_right",
       "swipe2_up", "swipe2_down", "swipe2_left", "swipe2_right",
-      "paddle_left", "paddle_right", "fn_left", "fn_right"
+      "paddle_left", "paddle_right", "fn_left", "fn_right",
+      "ps", "mute", "create", "options",
+      "dpad_up", "dpad_down", "dpad_left", "dpad_right",
+      "cross", "circle", "square", "triangle",
+      "l1", "r1", "l2", "r2", "l3", "r3"
     ];
     directSlots.forEach((slot) => {
       const layerFor = (slot === "fn_left" || slot === "fn_right") ? "base" : activeLayer;

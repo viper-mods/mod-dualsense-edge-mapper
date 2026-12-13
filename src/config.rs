@@ -498,12 +498,18 @@ mod tests {
         parsed.apply_kv(|k| pairs.iter().find(|(pk, _)| pk == k).map(|(_, v)| v.as_str()));
         assert_eq!(parsed, cfg);
 
-        // Verify launcher `[mod]` TOML key names (`bind_*` / `fn_*`) also apply cleanly
+        // Verify launcher `[mod]` TOML key names (`bind_*` / `fn_*`) including v0.1.0 & v0.1.1 regular buttons
         let toml_pairs = [
             ("swipe_threshold_px", "220"),
             ("fn_layer_mode", "3"),
             ("bind_paddle_left", "F9"),
             ("fn_swipe_down", "Alt+G"),
+            ("bind_ps", "Home"),
+            ("bind_mute", "F12"),
+            ("fn_cross", "Ctrl+Shift+T"),
+            ("fn_dpad_up", "PageUp"),
+            ("bind_l1", "Q"),
+            ("fn_r3", "End"),
         ];
         let mut from_toml = Config::default();
         from_toml.apply_kv(|k| toml_pairs.iter().find(|(pk, _)| *pk == k).map(|(_, v)| *v));
@@ -511,5 +517,11 @@ mod tests {
         assert_eq!(from_toml.fn_layer_mode, FnLayerMode::Both);
         assert_eq!(from_toml.base_binds[InputId::PaddleLeft as usize], ActionBind::parse("F9"));
         assert_eq!(from_toml.fn_binds[InputId::SwipeDown as usize], ActionBind::parse("Alt+G"));
+        assert_eq!(from_toml.base_binds[InputId::PsButton as usize], ActionBind::parse("Home"));
+        assert_eq!(from_toml.base_binds[InputId::Mute as usize], ActionBind::parse("F12"));
+        assert_eq!(from_toml.fn_binds[InputId::Cross as usize], ActionBind::parse("Ctrl+Shift+T"));
+        assert_eq!(from_toml.fn_binds[InputId::DpadUp as usize], ActionBind::parse("PageUp"));
+        assert_eq!(from_toml.base_binds[InputId::L1 as usize], ActionBind::parse("Q"));
+        assert_eq!(from_toml.fn_binds[InputId::R3 as usize], ActionBind::parse("End"));
     }
 }

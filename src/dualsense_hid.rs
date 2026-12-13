@@ -25,8 +25,23 @@ pub const PID_DUALSENSE_EDGE: u16 = 0x0DF2;
 pub const TOUCHPAD_WIDTH: u16 = 1920;
 pub const TOUCHPAD_HEIGHT: u16 = 1080;
 
-// `struct dualsense_input_report` `buttons[2]` (USB byte 10 / BT byte 11) bitmasks
+// `struct dualsense_input_report` `buttons[0..2]` (USB bytes 8..10 / BT Full bytes 9..11)
 // verified against Linux kernel `drivers/hid/hid-playstation.c`.
+pub const BTN0_DPAD_MASK: u8 = 0x0F;      // Hat: 0=N,1=NE,2=E,3=SE,4=S,5=SW,6=W,7=NW,8=None
+pub const BTN0_SQUARE: u8 = 1 << 4;       // 0x10
+pub const BTN0_CROSS: u8 = 1 << 5;        // 0x20
+pub const BTN0_CIRCLE: u8 = 1 << 6;       // 0x40
+pub const BTN0_TRIANGLE: u8 = 1 << 7;     // 0x80
+
+pub const BTN1_L1: u8 = 1 << 0;           // 0x01
+pub const BTN1_R1: u8 = 1 << 1;           // 0x02
+pub const BTN1_L2: u8 = 1 << 2;           // 0x04 (digital L2)
+pub const BTN1_R2: u8 = 1 << 3;           // 0x08 (digital R2)
+pub const BTN1_CREATE: u8 = 1 << 4;       // 0x10 (Create / Share)
+pub const BTN1_OPTIONS: u8 = 1 << 5;      // 0x20 (Options)
+pub const BTN1_L3: u8 = 1 << 6;           // 0x40 (Left Stick Click)
+pub const BTN1_R3: u8 = 1 << 7;           // 0x80 (Right Stick Click)
+
 pub const BTN2_PS_HOME: u8 = 1 << 0;      // 0x01
 pub const BTN2_TOUCHPAD: u8 = 1 << 1;     // 0x02 (physical touchpad click)
 pub const BTN2_MIC_MUTE: u8 = 1 << 2;     // 0x04
@@ -72,9 +87,27 @@ pub struct ParsedReport {
     pub buttons0: u8,
     pub buttons1: u8,
     pub buttons2: u8,
+    // Regular DualSense buttons (buttons[0..2])
+    pub dpad_up: bool,
+    pub dpad_down: bool,
+    pub dpad_left: bool,
+    pub dpad_right: bool,
+    pub square: bool,
+    pub cross: bool,
+    pub circle: bool,
+    pub triangle: bool,
+    pub l1: bool,
+    pub r1: bool,
+    pub l2: bool,
+    pub r2: bool,
+    pub create: bool,
+    pub options: bool,
+    pub l3: bool,
+    pub r3: bool,
     pub ps_home: bool,
     pub touchpad_click: bool,
     pub mic_mute: bool,
+    // DualSense Edge extra hardware buttons (buttons[2] bits 4..7)
     pub fn_left: bool,
     pub fn_right: bool,
     pub paddle_left: bool,
@@ -144,12 +177,24 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
         _ => return None,
     };
 
-    if report.len() <= base + 9 {
-        return None;
-    }
-    let buttons0 = report[base + 7];
-    let buttons1 = report[base + 8];
-    let buttons2 = report[base + 9];
+    let (buttons0, buttons1, buttons2) = if has_touchpad {
+        if report.len() <= base + 9 {
+            return None;
+        }
+        (report[base + 7], report[base + 8], report[base + 9])
+    } else {
+        // Bluetooth Simple report (0x01, 10 bytes): buttons sit at bytes 5, 6, 7.
+        if report.len() <= 7 {
+            return None;
+        }
+        (report[5], report[6], report[7])
+    };
+
+    let dpad_hat = buttons0 & BTN0_DPAD_MASK;
+    let dpad_up = matches!(dpad_hat, 0 | 1 | 7);
+    let dpad_right = matches!(dpad_hat, 1 | 2 | 3);
+    let dpad_down = matches!(dpad_hat, 3 | 4 | 5);
+    let dpad_left = matches!(dpad_hat, 5 | 6 | 7);
 
     let fingers = if has_touchpad && report.len() >= base + 40 {
         [
@@ -168,6 +213,22 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
         buttons0,
         buttons1,
         buttons2,
+        dpad_up,
+        dpad_down,
+        dpad_left,
+        dpad_right,
+        square: (buttons0 & BTN0_SQUARE) != 0,
+        cross: (buttons0 & BTN0_CROSS) != 0,
+        circle: (buttons0 & BTN0_CIRCLE) != 0,
+        triangle: (buttons0 & BTN0_TRIANGLE) != 0,
+        l1: (buttons1 & BTN1_L1) != 0,
+        r1: (buttons1 & BTN1_R1) != 0,
+        l2: (buttons1 & BTN1_L2) != 0,
+        r2: (buttons1 & BTN1_R2) != 0,
+        create: (buttons1 & BTN1_CREATE) != 0,
+        options: (buttons1 & BTN1_OPTIONS) != 0,
+        l3: (buttons1 & BTN1_L3) != 0,
+        r3: (buttons1 & BTN1_R3) != 0,
         ps_home: (buttons2 & BTN2_PS_HOME) != 0,
         touchpad_click: (buttons2 & BTN2_TOUCHPAD) != 0,
         mic_mute: (buttons2 & BTN2_MIC_MUTE) != 0,
@@ -807,5 +868,48 @@ mod tests {
         assert!(p.touchpad_click);
         assert!(!p.paddle_left, "non-Edge DualSense must not interpret reserved bits as paddles");
         assert!(p.fingers[0].active);
+    }
+
+    #[test]
+    fn parses_all_regular_dualsense_buttons_usb_and_bt() {
+        // USB 0x01: buttons[0]=byte 8, buttons[1]=byte 9, buttons[2]=byte 10
+        let mut usb = [0u8; 64];
+        usb[0] = 0x01;
+        // D-Pad NE (1 => Up + Right) + Cross + Triangle
+        usb[8] = 1 | BTN0_CROSS | BTN0_TRIANGLE;
+        // L1 + R2 + Create + L3
+        usb[9] = BTN1_L1 | BTN1_R2 | BTN1_CREATE | BTN1_L3;
+        // PS + Mute
+        usb[10] = BTN2_PS_HOME | BTN2_MIC_MUTE;
+        let pu = parse_report(&usb, true).expect("valid USB report");
+        assert!(pu.dpad_up && pu.dpad_right && !pu.dpad_down && !pu.dpad_left);
+        assert!(pu.cross && pu.triangle && !pu.square && !pu.circle);
+        assert!(pu.l1 && !pu.r1 && !pu.l2 && pu.r2);
+        assert!(pu.create && !pu.options && pu.l3 && !pu.r3);
+        assert!(pu.ps_home && pu.mic_mute);
+
+        // Bluetooth 0x31: buttons[0]=byte 9, buttons[1]=byte 10, buttons[2]=byte 11
+        let mut bt = [0u8; 78];
+        bt[0] = 0x31;
+        bt[1] = 0x02;
+        // D-Pad SW (5 => Down + Left) + Square + Circle
+        bt[9] = 5 | BTN0_SQUARE | BTN0_CIRCLE;
+        // R1 + L2 + Options + R3
+        bt[10] = BTN1_R1 | BTN1_L2 | BTN1_OPTIONS | BTN1_R3;
+        // PS only
+        bt[11] = BTN2_PS_HOME;
+        let pb = parse_report(&bt, true).expect("valid BT report");
+        assert!(!pb.dpad_up && !pb.dpad_right && pb.dpad_down && pb.dpad_left);
+        assert!(pb.square && pb.circle && !pb.cross && !pb.triangle);
+        assert!(!pb.l1 && pb.r1 && pb.l2 && !pb.r2);
+        assert!(!pb.create && pb.options && !pb.l3 && pb.r3);
+        assert!(pb.ps_home && !pb.mic_mute);
+
+        // Neutral D-Pad (8) must leave all 4 directions false
+        let mut neutral = [0u8; 64];
+        neutral[0] = 0x01;
+        neutral[8] = 8;
+        let pn = parse_report(&neutral, false).expect("valid neutral USB report");
+        assert!(!pn.dpad_up && !pn.dpad_down && !pn.dpad_left && !pn.dpad_right);
     }
 }

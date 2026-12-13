@@ -5,13 +5,12 @@ Map **DualSense Edge** extra hardware buttons (`Fn Left`, `Fn Right`, `Left Back
 ## Features
 
 - **Native Haptics Preserved:** Opens Sony DualSense Edge (`054C:0DF2`) and standard DualSense (`054C:0CE6`) strictly **read-only (`GENERIC_READ`, `FILE_SHARE_READ | FILE_SHARE_WRITE`)** over both **USB** (`0x01`, 64 B) and **Bluetooth** (`0x31`, 78 B). Works cleanly alongside Vodka, LARP, Darner, VIctory, and DualSense Options.
-- **20 Base Inputs + Optional Fn Shift Layer (38 Mappable Slots):**
-  - **Edge Physical Buttons:** `Fn Left`, `Fn Right`, `Left Back Paddle (L4)`, `Right Back Paddle (R4)`
-  - **Touchpad Clicks:** `Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right`
-  - **Touchpad Taps / Touches:** `Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right`
-  - **1-Finger Swipes:** `Up`, `Down`, `Left`, `Right`
-  - **2-Finger Swipes:** `Up`, `Down`, `Left`, `Right`
-  - **Fn Shift Layer:** Optionally hold `Fn Left`, `Fn Right`, or either Fn button to access a full second bank of bindings (quick solo Fn tap still triggers its base binding if no combo was pressed!).
+- **38 Base Inputs + Optional Fn Shift Layer (74 Mappable Slots):**
+  - **Edge & System Buttons:** `Fn Left`, `Fn Right`, `Left Back Paddle (L4)`, `Right Back Paddle (R4)`, `PS Button`, `Mute Button`, `Create (Share)`, `Options`
+  - **Regular DualSense Buttons:** `Cross (X)`, `Circle (O)`, `Square`, `Triangle`, `D-Pad Up/Down/Left/Right`, `L1`, `R1`, `L2 (Digital)`, `R2 (Digital)`, `L3`, `R3`
+  - **Touchpad Clicks & Taps:** 4-quadrant `Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right`
+  - **1-Finger & 2-Finger Swipes:** `Up`, `Down`, `Left`, `Right`
+  - **Fn Shift Layer:** Optionally hold `Fn Left`, `Fn Right`, or either Fn button to access a full second bank of 36 bindings across paddles, touchpad, and all regular buttons (quick solo Fn tap still triggers its base binding if no combo was pressed!).
 - **Flexible Bindings:**
   - **Any Keyboard Key or Combo** (e.g. `PageUp`, `F9`, `Ctrl+Shift+T`, `Numpad1`, `G`, `H`) — injected via both VIper's keyboard bus and Windows `SendInput` with hardware scan codes.
   - **Direct VIper Mod Menu** (e.g. `menu:viper-remove-flight-ceiling:menu`) or **VIper Bus Export** (`export:<mod>:<name>`).

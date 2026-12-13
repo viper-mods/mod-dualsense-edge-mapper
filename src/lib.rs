@@ -30,7 +30,7 @@ use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.0";
+const MOD_VERSION: &str = "0.1.1";
 const TICK_MS: u64 = 16;
 
 fn load_config(g: &Game<'_>, m_settings: &[(String, String)]) -> Config {

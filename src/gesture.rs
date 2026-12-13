@@ -2,6 +2,7 @@
 //!
 //! Translates raw [`ParsedReport`] frames into clean virtual input events:
 //! - 4 DualSense Edge physical buttons (`Fn Left`, `Fn Right`, `Left Back Paddle`, `Right Back Paddle`)
+//! - 18 regular DualSense buttons (`PS`, `Mute`, `Create`, `Options`, `D-Pad`, `Cross/Circle/Square/Triangle`, `L1/R1/L2/R2`, `L3/R3`)
 //! - 4-quadrant Touchpad physical clicks (`Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right`)
 //! - 4-quadrant Touchpad taps / touches (`TapOnRelease` or `TouchOnEnter`)
 //! - 4-direction 1-Finger Swipes (`Up`, `Down`, `Left`, `Right`)
@@ -13,7 +14,7 @@ use alloc::vec::Vec;
 
 use crate::dualsense_hid::{ParsedReport, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
 
-pub const INPUT_COUNT: usize = 20;
+pub const INPUT_COUNT: usize = 38;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -38,6 +39,25 @@ pub enum InputId {
     Swipe2Down = 17,
     Swipe2Left = 18,
     Swipe2Right = 19,
+    // Regular DualSense buttons (v0.1.1+)
+    PsButton = 20,
+    Mute = 21,
+    Create = 22,
+    Options = 23,
+    DpadUp = 24,
+    DpadDown = 25,
+    DpadLeft = 26,
+    DpadRight = 27,
+    Cross = 28,
+    Circle = 29,
+    Square = 30,
+    Triangle = 31,
+    L1 = 32,
+    R1 = 33,
+    L2 = 34,
+    R2 = 35,
+    L3 = 36,
+    R3 = 37,
 }
 
 impl InputId {
@@ -62,6 +82,24 @@ impl InputId {
         InputId::Swipe2Down,
         InputId::Swipe2Left,
         InputId::Swipe2Right,
+        InputId::PsButton,
+        InputId::Mute,
+        InputId::Create,
+        InputId::Options,
+        InputId::DpadUp,
+        InputId::DpadDown,
+        InputId::DpadLeft,
+        InputId::DpadRight,
+        InputId::Cross,
+        InputId::Circle,
+        InputId::Square,
+        InputId::Triangle,
+        InputId::L1,
+        InputId::R1,
+        InputId::L2,
+        InputId::R2,
+        InputId::L3,
+        InputId::R3,
     ];
 
     pub fn key(self) -> &'static str {
@@ -86,6 +124,24 @@ impl InputId {
             InputId::Swipe2Down => "swipe2_down",
             InputId::Swipe2Left => "swipe2_left",
             InputId::Swipe2Right => "swipe2_right",
+            InputId::PsButton => "ps",
+            InputId::Mute => "mute",
+            InputId::Create => "create",
+            InputId::Options => "options",
+            InputId::DpadUp => "dpad_up",
+            InputId::DpadDown => "dpad_down",
+            InputId::DpadLeft => "dpad_left",
+            InputId::DpadRight => "dpad_right",
+            InputId::Cross => "cross",
+            InputId::Circle => "circle",
+            InputId::Square => "square",
+            InputId::Triangle => "triangle",
+            InputId::L1 => "l1",
+            InputId::R1 => "r1",
+            InputId::L2 => "l2",
+            InputId::R2 => "r2",
+            InputId::L3 => "l3",
+            InputId::R3 => "r3",
         }
     }
 
@@ -111,6 +167,24 @@ impl InputId {
             InputId::Swipe2Down => "2-Finger Swipe Down",
             InputId::Swipe2Left => "2-Finger Swipe Left",
             InputId::Swipe2Right => "2-Finger Swipe Right",
+            InputId::PsButton => "PS Button",
+            InputId::Mute => "Mute Button",
+            InputId::Create => "Create (Share)",
+            InputId::Options => "Options",
+            InputId::DpadUp => "D-Pad Up",
+            InputId::DpadDown => "D-Pad Down",
+            InputId::DpadLeft => "D-Pad Left",
+            InputId::DpadRight => "D-Pad Right",
+            InputId::Cross => "Cross (X)",
+            InputId::Circle => "Circle (O)",
+            InputId::Square => "Square",
+            InputId::Triangle => "Triangle",
+            InputId::L1 => "L1",
+            InputId::R1 => "R1",
+            InputId::L2 => "L2 (Digital)",
+            InputId::R2 => "R2 (Digital)",
+            InputId::L3 => "L3 (Left Stick)",
+            InputId::R3 => "R3 (Right Stick)",
         }
     }
 }
@@ -270,6 +344,56 @@ pub enum GestureEvent {
     Pulse { input: InputId, fn_layer: bool },
 }
 
+const DIGITAL_BTN_COUNT: usize = 20;
+
+const DIGITAL_BTNS: [InputId; DIGITAL_BTN_COUNT] = [
+    InputId::PaddleLeft,
+    InputId::PaddleRight,
+    InputId::PsButton,
+    InputId::Mute,
+    InputId::Create,
+    InputId::Options,
+    InputId::DpadUp,
+    InputId::DpadDown,
+    InputId::DpadLeft,
+    InputId::DpadRight,
+    InputId::Cross,
+    InputId::Circle,
+    InputId::Square,
+    InputId::Triangle,
+    InputId::L1,
+    InputId::R1,
+    InputId::L2,
+    InputId::R2,
+    InputId::L3,
+    InputId::R3,
+];
+
+fn digital_btn_states(r: &ParsedReport) -> [bool; DIGITAL_BTN_COUNT] {
+    [
+        r.paddle_left,
+        r.paddle_right,
+        r.ps_home,
+        r.mic_mute,
+        r.create,
+        r.options,
+        r.dpad_up,
+        r.dpad_down,
+        r.dpad_left,
+        r.dpad_right,
+        r.cross,
+        r.circle,
+        r.square,
+        r.triangle,
+        r.l1,
+        r.r1,
+        r.l2,
+        r.r2,
+        r.l3,
+        r.r3,
+    ]
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct GestureTracker {
     prev_fn_l: bool,
@@ -279,10 +403,8 @@ pub struct GestureTracker {
     fn_l_hold_layer: Option<bool>,
     fn_r_hold_layer: Option<bool>,
 
-    prev_pad_l: bool,
-    pad_l_layer: bool,
-    prev_pad_r: bool,
-    pad_r_layer: bool,
+    prev_btn: [bool; DIGITAL_BTN_COUNT],
+    btn_layer: [bool; DIGITAL_BTN_COUNT],
 
     prev_click: bool,
     active_click: Option<(InputId, bool)>,
@@ -316,11 +438,10 @@ impl GestureTracker {
         if let Some(layer) = self.fn_r_hold_layer.take() {
             out.push(GestureEvent::HoldEnd { input: InputId::FnRight, fn_layer: layer });
         }
-        if self.prev_pad_l {
-            out.push(GestureEvent::HoldEnd { input: InputId::PaddleLeft, fn_layer: self.pad_l_layer });
-        }
-        if self.prev_pad_r {
-            out.push(GestureEvent::HoldEnd { input: InputId::PaddleRight, fn_layer: self.pad_r_layer });
+        for (i, &id) in DIGITAL_BTNS.iter().enumerate() {
+            if self.prev_btn[i] {
+                out.push(GestureEvent::HoldEnd { input: id, fn_layer: self.btn_layer[i] });
+            }
         }
         if let Some((input, layer)) = self.active_click.take() {
             out.push(GestureEvent::HoldEnd { input, fn_layer: layer });
@@ -390,29 +511,22 @@ impl GestureTracker {
         }
         self.prev_fn_r = r.fn_right;
 
-        // 3. Left Back Paddle (L4)
-        if r.paddle_left && !self.prev_pad_l {
-            self.pad_l_layer = shift;
-            if shift {
-                self.mark_shift_used(r, params);
+        // 3. Back Paddles (L4/R4) + all 18 regular DualSense buttons (PS, Mute, Create, Options,
+        //    D-Pad, Face buttons, L1/R1/L2/R2, L3/R3) on both Base and Fn-shifted layers.
+        let states = digital_btn_states(r);
+        for (i, &id) in DIGITAL_BTNS.iter().enumerate() {
+            let down = states[i];
+            if down && !self.prev_btn[i] {
+                self.btn_layer[i] = shift;
+                if shift {
+                    self.mark_shift_used(r, params);
+                }
+                out.push(GestureEvent::HoldStart { input: id, fn_layer: shift });
+            } else if !down && self.prev_btn[i] {
+                out.push(GestureEvent::HoldEnd { input: id, fn_layer: self.btn_layer[i] });
             }
-            out.push(GestureEvent::HoldStart { input: InputId::PaddleLeft, fn_layer: shift });
-        } else if !r.paddle_left && self.prev_pad_l {
-            out.push(GestureEvent::HoldEnd { input: InputId::PaddleLeft, fn_layer: self.pad_l_layer });
+            self.prev_btn[i] = down;
         }
-        self.prev_pad_l = r.paddle_left;
-
-        // 4. Right Back Paddle (R4)
-        if r.paddle_right && !self.prev_pad_r {
-            self.pad_r_layer = shift;
-            if shift {
-                self.mark_shift_used(r, params);
-            }
-            out.push(GestureEvent::HoldStart { input: InputId::PaddleRight, fn_layer: shift });
-        } else if !r.paddle_right && self.prev_pad_r {
-            out.push(GestureEvent::HoldEnd { input: InputId::PaddleRight, fn_layer: self.pad_r_layer });
-        }
-        self.prev_pad_r = r.paddle_right;
 
         // 5. Touchpad finger & quadrant tracking (1920 x 1080)
         let f0 = r.fingers[0];
@@ -664,5 +778,60 @@ mod tests {
         assert_eq!(rel_pad, alloc::vec![GestureEvent::HoldEnd { input: InputId::PaddleLeft, fn_layer: true }]);
         let rel_fn = tr.update(&rep(false, false, false, None, None), 440, p);
         assert!(rel_fn.is_empty(), "releasing Fn after a combo must not emit solo FnLeft");
+    }
+
+    #[test]
+    fn regular_dualsense_buttons_work_on_base_and_fn_layers() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams { fn_layer_mode: FnLayerMode::FnLeft, ..Default::default() };
+
+        // 1. Base-layer PS button & Mute button press/release
+        let mut r = rep(false, false, false, None, None);
+        r.ps_home = true;
+        r.mic_mute = true;
+        let down = tr.update(&r, 100, p);
+        assert_eq!(
+            down,
+            alloc::vec![
+                GestureEvent::HoldStart { input: InputId::PsButton, fn_layer: false },
+                GestureEvent::HoldStart { input: InputId::Mute, fn_layer: false },
+            ]
+        );
+        let up = tr.update(&rep(false, false, false, None, None), 180, p);
+        assert_eq!(
+            up,
+            alloc::vec![
+                GestureEvent::HoldEnd { input: InputId::PsButton, fn_layer: false },
+                GestureEvent::HoldEnd { input: InputId::Mute, fn_layer: false },
+            ]
+        );
+
+        // 2. Fn Left + Cross & D-Pad Up -> routes to fn_layer=true, and releasing Fn before Cross keeps fn_layer=true on HoldEnd!
+        assert!(tr.update(&rep(true, false, false, None, None), 300, p).is_empty());
+        let mut combo = rep(true, false, false, None, None);
+        combo.cross = true;
+        combo.dpad_up = true;
+        let c_down = tr.update(&combo, 340, p);
+        assert_eq!(
+            c_down,
+            alloc::vec![
+                GestureEvent::HoldStart { input: InputId::DpadUp, fn_layer: true },
+                GestureEvent::HoldStart { input: InputId::Cross, fn_layer: true },
+            ]
+        );
+        // Release Fn Left while Cross & D-Pad Up are still held -> no solo FnLeft pulse!
+        let mut still_held = rep(false, false, false, None, None);
+        still_held.cross = true;
+        still_held.dpad_up = true;
+        assert!(tr.update(&still_held, 380, p).is_empty());
+        // Now release Cross & D-Pad Up -> HoldEnd MUST still carry fn_layer=true!
+        let c_up = tr.update(&rep(false, false, false, None, None), 420, p);
+        assert_eq!(
+            c_up,
+            alloc::vec![
+                GestureEvent::HoldEnd { input: InputId::DpadUp, fn_layer: true },
+                GestureEvent::HoldEnd { input: InputId::Cross, fn_layer: true },
+            ]
+        );
     }
 }

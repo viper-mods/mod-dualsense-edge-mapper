@@ -2,6 +2,6 @@ id = "dualsense-edge-mapper"
 dll = "viper_dualsense_edge_mapper.dll"
 name = "DualSense Edge & Touchpad Mapper"
 ui = "viper_dualsense_edge.ui.html"
-description = "Shared-read native Sony DualSense Edge (054C:0DF2) & DualSense (054C:0CE6) USB and Bluetooth HID mapper that preserves 100% native DualSense haptics, adaptive triggers, and PS5 rumble without DS4Windows or DSX. Maps Fn Left, Fn Right, Left/Right Back Paddles (L4/R4), 4-quadrant Touchpad Clicks, 4-quadrant Touchpad Taps/Touches, 4-way 1-Finger Swipes, 4-way 2-Finger Swipes, plus an optional Fn Shift Layer (38 total mappable slots) to any keyboard key/combo or direct VIper mod menu/bus action. Includes a live in-game VIper menu with raw HID diagnostics and an interactive visual DualSense Edge Launcher UI."
+description = "Shared-read native Sony DualSense Edge (054C:0DF2) & DualSense (054C:0CE6) USB and Bluetooth HID mapper that preserves 100% native DualSense haptics, adaptive triggers, and PS5 rumble without DS4Windows or DSX. Maps ALL DualSense & DualSense Edge inputs — PS Button, Mute, Create, Options, Cross/Circle/Square/Triangle, D-Pad, L1/R1/L2/R2, L3/R3, Fn Left/Right, Left/Right Back Paddles (L4/R4), 4-quadrant Touchpad Clicks & Taps, 4-way 1-Finger & 2-Finger Swipes, plus an optional Fn Shift Layer (74 total mappable slots) — to any keyboard key/combo or direct VIper mod menu/bus action. Includes a live in-game VIper menu with raw HID diagnostics and an interactive visual DualSense Edge Launcher UI."
 license = "GPL-3.0-or-later"
 abi = 2

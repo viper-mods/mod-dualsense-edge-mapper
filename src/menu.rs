@@ -20,16 +20,41 @@ use crate::{save_config, worker};
 
 const PAGE_MAIN: u32 = 1;
 const PAGE_EDGE_BTNS: u32 = 2;
-const PAGE_TP_ZONES: u32 = 3;
-const PAGE_SWIPES: u32 = 4;
-const PAGE_FN_LAYER: u32 = 5;
-const PAGE_SETTINGS: u32 = 6;
+const PAGE_REGULAR_BTNS: u32 = 3;
+const PAGE_TP_ZONES: u32 = 4;
+const PAGE_SWIPES: u32 = 5;
+const PAGE_FN_LAYER: u32 = 6;
+const PAGE_FN_EDGE: u32 = 7;
+const PAGE_FN_REGULAR: u32 = 8;
+const PAGE_FN_TP: u32 = 9;
+const PAGE_SETTINGS: u32 = 10;
 
-const EDGE_INPUTS: [InputId; 4] = [
+const EDGE_SYSTEM_INPUTS: [InputId; 8] = [
     InputId::FnLeft,
     InputId::FnRight,
     InputId::PaddleLeft,
     InputId::PaddleRight,
+    InputId::PsButton,
+    InputId::Mute,
+    InputId::Create,
+    InputId::Options,
+];
+
+const REGULAR_INPUTS: [InputId; 14] = [
+    InputId::Cross,
+    InputId::Circle,
+    InputId::Square,
+    InputId::Triangle,
+    InputId::DpadUp,
+    InputId::DpadDown,
+    InputId::DpadLeft,
+    InputId::DpadRight,
+    InputId::L1,
+    InputId::R1,
+    InputId::L2,
+    InputId::R2,
+    InputId::L3,
+    InputId::R3,
 ];
 
 const TP_ZONE_INPUTS: [InputId; 8] = [
@@ -54,9 +79,16 @@ const SWIPE_INPUTS: [InputId; 8] = [
     InputId::Swipe2Right,
 ];
 
-const FN_LAYER_INPUTS: [InputId; 18] = [
+const FN_EDGE_INPUTS: [InputId; 6] = [
     InputId::PaddleLeft,
     InputId::PaddleRight,
+    InputId::PsButton,
+    InputId::Mute,
+    InputId::Create,
+    InputId::Options,
+];
+
+const FN_TP_INPUTS: [InputId; 16] = [
     InputId::TpClickTL,
     InputId::TpClickTR,
     InputId::TpClickBL,
@@ -112,21 +144,29 @@ impl EdgeMenu {
             String::from("TP idle")
         };
         let mut btns: Vec<&str> = Vec::new();
-        if p.fn_left {
-            btns.push("FnL");
-        }
-        if p.fn_right {
-            btns.push("FnR");
-        }
-        if p.paddle_left {
-            btns.push("L4");
-        }
-        if p.paddle_right {
-            btns.push("R4");
-        }
-        if p.touchpad_click {
-            btns.push("Clk");
-        }
+        if p.fn_left { btns.push("FnL"); }
+        if p.fn_right { btns.push("FnR"); }
+        if p.paddle_left { btns.push("L4"); }
+        if p.paddle_right { btns.push("R4"); }
+        if p.ps_home { btns.push("PS"); }
+        if p.mic_mute { btns.push("Mute"); }
+        if p.create { btns.push("Cr"); }
+        if p.options { btns.push("Opt"); }
+        if p.touchpad_click { btns.push("Clk"); }
+        if p.cross { btns.push("X"); }
+        if p.circle { btns.push("O"); }
+        if p.square { btns.push("Sq"); }
+        if p.triangle { btns.push("Tri"); }
+        if p.dpad_up { btns.push("Up"); }
+        if p.dpad_down { btns.push("Dn"); }
+        if p.dpad_left { btns.push("Lt"); }
+        if p.dpad_right { btns.push("Rt"); }
+        if p.l1 { btns.push("L1"); }
+        if p.r1 { btns.push("R1"); }
+        if p.l2 { btns.push("L2"); }
+        if p.r2 { btns.push("R2"); }
+        if p.l3 { btns.push("L3"); }
+        if p.r3 { btns.push("R3"); }
         if btns.is_empty() {
             tp
         } else {
@@ -150,18 +190,20 @@ impl EdgeMenu {
             Row::action("Live Inputs")
                 .detail(Self::live_readout(snap))
                 .description(format!(
-                    "Raw buttons2=0x{:02X} | Touchpad 1920x1080 | Use Launcher UI for full combo capture",
-                    snap.parsed.buttons2
+                    "Raw b0=0x{:02X} b1=0x{:02X} b2=0x{:02X} | Touchpad 1920x1080 | Use Launcher UI for combos",
+                    snap.parsed.buttons0, snap.parsed.buttons1, snap.parsed.buttons2
                 )),
-            Row::submenu("Edge Buttons & Paddles")
-                .description("Bind Fn Left, Fn Right, Left Back Paddle (L4) and Right Back Paddle (R4)"),
+            Row::submenu("Edge & System Buttons")
+                .description("Bind Fn Left/Right, Paddles (L4/R4), PS Button, Mute, Create and Options"),
+            Row::submenu("Face, D-Pad & Shoulders")
+                .description("Bind Cross, Circle, Square, Triangle, D-Pad, L1/R1, L2/R2, L3 and R3"),
             Row::submenu("Touchpad Clicks & Taps")
                 .description("Bind 4-quadrant Touchpad Clicks (TL/TR/BL/BR) and 4-quadrant Taps"),
             Row::submenu("Touchpad Swipes")
                 .description("Bind 4-way 1-Finger Swipes and 4-way 2-Finger Swipes"),
             Row::submenu("Fn Shift Layer")
                 .detail(st.cfg.fn_layer_mode.label())
-                .description("Hold Fn Left/Right to access a second bank of 18 extra bindings"),
+                .description("Hold Fn Left/Right to access a second bank of 36 extra bindings"),
             Row::submenu("Settings & Diagnostics")
                 .description("Swipe distance, tap timing, pulse length, menu pause & raw HID report logger"),
         ]
@@ -171,8 +213,13 @@ impl EdgeMenu {
         let mut rows = Vec::with_capacity(inputs.len() + 1);
         for &id in inputs {
             let b = cfg.binding(id, fn_layer);
+            let label = if fn_layer {
+                format!("Fn + {}", id.label())
+            } else {
+                String::from(id.label())
+            };
             rows.push(
-                Row::action(id.label())
+                Row::action(label)
                     .detail(b.display_label())
                     .description("Enter: cycle key/mod menu binding (use Launcher UI for custom Ctrl/Shift/Alt combos)"),
             );
@@ -185,19 +232,19 @@ impl EdgeMenu {
     }
 
     fn fn_layer_rows(cfg: &Config) -> Vec<Row> {
-        let mut rows = vec![Row::action("Fn Shift Modifier")
-            .detail(cfg.fn_layer_mode.label())
-            .description("Enter: cycle Off / Hold Fn Left / Hold Fn Right / Hold Either Fn")];
-        for &id in &FN_LAYER_INPUTS {
-            let b = cfg.binding(id, true);
-            rows.push(
-                Row::action(format!("Fn + {}", id.label()))
-                    .detail(b.display_label())
-                    .description("Enter: cycle Fn-layer binding for this input"),
-            );
-        }
-        rows.push(Row::action("Clear Fn Layer Bindings").description("Reset all Fn-layer bindings to None"));
-        rows
+        vec![
+            Row::action("Fn Shift Modifier")
+                .detail(cfg.fn_layer_mode.label())
+                .description("Enter: cycle Off / Hold Fn Left / Hold Fn Right / Hold Either Fn"),
+            Row::submenu("Fn + Edge & System")
+                .description("Bind Fn + L4/R4 Paddles, PS Button, Mute, Create and Options"),
+            Row::submenu("Fn + Face & Shoulders")
+                .description("Bind Fn + Cross/Circle/Square/Triangle, D-Pad, L1/R1/L2/R2 and L3/R3"),
+            Row::submenu("Fn + Touchpad & Swipes")
+                .description("Bind Fn + Touchpad Clicks/Taps and 1-Finger/2-Finger Swipes"),
+            Row::action("Clear Fn Layer Bindings")
+                .description("Reset all 36 Fn-layer bindings back to None"),
+        ]
     }
 
     fn settings_rows(cfg: &Config) -> Vec<Row> {
@@ -234,16 +281,45 @@ impl EdgeMenu {
         choices[next_idx].clone()
     }
 
+    fn handle_bind_page(
+        &self,
+        g: &Game<'_>,
+        menu: &mut Menu,
+        inputs: &[InputId],
+        fn_layer: bool,
+        row: usize,
+        now: u64,
+    ) {
+        let cfg = {
+            let mut st = self.state.borrow_mut();
+            if let Some(&id) = inputs.get(row) {
+                let next = Self::cycle_binding(st.cfg.binding(id, fn_layer), now);
+                *st.cfg.binding_mut(id, fn_layer) = next;
+            } else {
+                for &id in inputs {
+                    *st.cfg.binding_mut(id, fn_layer) = ActionBind::None;
+                }
+            }
+            st.cfg.clone()
+        };
+        save_config(g, &cfg);
+        self.refresh_page(menu);
+    }
+
     fn refresh_page(&self, menu: &mut Menu) {
         let snap = worker::latest_snapshot();
         let st = self.state.borrow();
         let Some(page) = menu.page_mut() else { return };
         match page.id {
             PAGE_MAIN => page.set_rows(Self::main_rows(&st, &snap)),
-            PAGE_EDGE_BTNS => page.set_rows(Self::bind_rows(&st.cfg, &EDGE_INPUTS, false)),
+            PAGE_EDGE_BTNS => page.set_rows(Self::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false)),
+            PAGE_REGULAR_BTNS => page.set_rows(Self::bind_rows(&st.cfg, &REGULAR_INPUTS, false)),
             PAGE_TP_ZONES => page.set_rows(Self::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false)),
             PAGE_SWIPES => page.set_rows(Self::bind_rows(&st.cfg, &SWIPE_INPUTS, false)),
             PAGE_FN_LAYER => page.set_rows(Self::fn_layer_rows(&st.cfg)),
+            PAGE_FN_EDGE => page.set_rows(Self::bind_rows(&st.cfg, &FN_EDGE_INPUTS, true)),
+            PAGE_FN_REGULAR => page.set_rows(Self::bind_rows(&st.cfg, &REGULAR_INPUTS, true)),
+            PAGE_FN_TP => page.set_rows(Self::bind_rows(&st.cfg, &FN_TP_INPUTS, true)),
             PAGE_SETTINGS => page.set_rows(Self::settings_rows(&st.cfg)),
             _ => {}
         }
@@ -287,11 +363,19 @@ impl MenuHandler for EdgeMenu {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_EDGE_BTNS,
-                        "Edge Buttons",
-                        Self::bind_rows(&st.cfg, &EDGE_INPUTS, false),
+                        "Edge & System",
+                        Self::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false),
                     ));
                 }
                 (PAGE_MAIN, 4) => {
+                    let st = self.state.borrow();
+                    menu.push(Page::new(
+                        PAGE_REGULAR_BTNS,
+                        "Face & Shoulders",
+                        Self::bind_rows(&st.cfg, &REGULAR_INPUTS, false),
+                    ));
+                }
+                (PAGE_MAIN, 5) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_TP_ZONES,
@@ -299,7 +383,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 5) => {
+                (PAGE_MAIN, 6) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_SWIPES,
@@ -307,80 +391,68 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &SWIPE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 6) => {
+                (PAGE_MAIN, 7) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_FN_LAYER, "Fn Shift Layer", Self::fn_layer_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 7) => {
+                (PAGE_MAIN, 8) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_SETTINGS, "Edge Settings", Self::settings_rows(&st.cfg)));
                 }
-                (PAGE_EDGE_BTNS, r) => {
-                    let cfg = {
-                        let mut st = self.state.borrow_mut();
-                        if let Some(&id) = EDGE_INPUTS.get(r) {
-                            let next = Self::cycle_binding(st.cfg.binding(id, false), now);
-                            *st.cfg.binding_mut(id, false) = next;
-                        } else {
-                            for &id in &EDGE_INPUTS {
-                                *st.cfg.binding_mut(id, false) = ActionBind::None;
-                            }
-                        }
-                        st.cfg.clone()
-                    };
-                    save_config(g, &cfg);
-                    self.refresh_page(menu);
-                }
-                (PAGE_TP_ZONES, r) => {
-                    let cfg = {
-                        let mut st = self.state.borrow_mut();
-                        if let Some(&id) = TP_ZONE_INPUTS.get(r) {
-                            let next = Self::cycle_binding(st.cfg.binding(id, false), now);
-                            *st.cfg.binding_mut(id, false) = next;
-                        } else {
-                            for &id in &TP_ZONE_INPUTS {
-                                *st.cfg.binding_mut(id, false) = ActionBind::None;
-                            }
-                        }
-                        st.cfg.clone()
-                    };
-                    save_config(g, &cfg);
-                    self.refresh_page(menu);
-                }
-                (PAGE_SWIPES, r) => {
-                    let cfg = {
-                        let mut st = self.state.borrow_mut();
-                        if let Some(&id) = SWIPE_INPUTS.get(r) {
-                            let next = Self::cycle_binding(st.cfg.binding(id, false), now);
-                            *st.cfg.binding_mut(id, false) = next;
-                        } else {
-                            for &id in &SWIPE_INPUTS {
-                                *st.cfg.binding_mut(id, false) = ActionBind::None;
-                            }
-                        }
-                        st.cfg.clone()
-                    };
-                    save_config(g, &cfg);
-                    self.refresh_page(menu);
-                }
-                (PAGE_FN_LAYER, r) => {
-                    let cfg = {
-                        let mut st = self.state.borrow_mut();
-                        if r == 0 {
+                (PAGE_EDGE_BTNS, r) => self.handle_bind_page(g, menu, &EDGE_SYSTEM_INPUTS, false, r, now),
+                (PAGE_REGULAR_BTNS, r) => self.handle_bind_page(g, menu, &REGULAR_INPUTS, false, r, now),
+                (PAGE_TP_ZONES, r) => self.handle_bind_page(g, menu, &TP_ZONE_INPUTS, false, r, now),
+                (PAGE_SWIPES, r) => self.handle_bind_page(g, menu, &SWIPE_INPUTS, false, r, now),
+                (PAGE_FN_EDGE, r) => self.handle_bind_page(g, menu, &FN_EDGE_INPUTS, true, r, now),
+                (PAGE_FN_REGULAR, r) => self.handle_bind_page(g, menu, &REGULAR_INPUTS, true, r, now),
+                (PAGE_FN_TP, r) => self.handle_bind_page(g, menu, &FN_TP_INPUTS, true, r, now),
+                (PAGE_FN_LAYER, r) => match r {
+                    0 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
                             st.cfg.fn_layer_mode = st.cfg.fn_layer_mode.next();
-                        } else if let Some(&id) = FN_LAYER_INPUTS.get(r - 1) {
-                            let next = Self::cycle_binding(st.cfg.binding(id, true), now);
-                            *st.cfg.binding_mut(id, true) = next;
-                        } else {
-                            for &id in &FN_LAYER_INPUTS {
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    1 => {
+                        let st = self.state.borrow();
+                        menu.push(Page::new(
+                            PAGE_FN_EDGE,
+                            "Fn + Edge & Sys",
+                            Self::bind_rows(&st.cfg, &FN_EDGE_INPUTS, true),
+                        ));
+                    }
+                    2 => {
+                        let st = self.state.borrow();
+                        menu.push(Page::new(
+                            PAGE_FN_REGULAR,
+                            "Fn + Face/Shldr",
+                            Self::bind_rows(&st.cfg, &REGULAR_INPUTS, true),
+                        ));
+                    }
+                    3 => {
+                        let st = self.state.borrow();
+                        menu.push(Page::new(
+                            PAGE_FN_TP,
+                            "Fn + Touchpad",
+                            Self::bind_rows(&st.cfg, &FN_TP_INPUTS, true),
+                        ));
+                    }
+                    4 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            for id in InputId::ALL {
                                 *st.cfg.binding_mut(id, true) = ActionBind::None;
                             }
-                        }
-                        st.cfg.clone()
-                    };
-                    save_config(g, &cfg);
-                    self.refresh_page(menu);
-                }
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    _ => {}
+                },
                 (PAGE_SETTINGS, r) => match r {
                     0 => {
                         let cfg = {
@@ -446,19 +518,20 @@ impl MenuHandler for EdgeMenu {
                             snap.note
                         );
                         viper::log!(
-                            "  parsed: rid=0x{:02x} len={} b0=0x{:02x} b1=0x{:02x} b2=0x{:02x} (bin={:08b}) fnL={} fnR={} L4={} R4={} tpClick={} mute={}",
+                            "  parsed: rid=0x{:02x} len={} b0=0x{:02x} b1=0x{:02x} b2=0x{:02x} (bin={:08b}) ps={} mute={} fnL={} fnR={} L4={} R4={} tpClick={}",
                             p.report_id,
                             p.report_len,
                             p.buttons0,
                             p.buttons1,
                             p.buttons2,
                             p.buttons2,
+                            p.ps_home,
+                            p.mic_mute,
                             p.fn_left,
                             p.fn_right,
                             p.paddle_left,
                             p.paddle_right,
-                            p.touchpad_click,
-                            p.mic_mute
+                            p.touchpad_click
                         );
                         viper::log!(
                             "  touch: has_tp={} f0(act={} id={} {},{}) f1(act={} id={} {},{})",
@@ -514,19 +587,34 @@ mod tests {
 
     #[test]
     fn menu_titles_and_rows_are_ascii_and_fit_scaleform() {
-        let titles = ["DualSense Edge", "Edge Buttons", "Touchpad Zones", "Touchpad Swipes", "Fn Shift Layer", "Edge Settings"];
+        let titles = [
+            "DualSense Edge",
+            "Edge & System",
+            "Face & Shoulders",
+            "Touchpad Zones",
+            "Touchpad Swipes",
+            "Fn Shift Layer",
+            "Fn + Edge & Sys",
+            "Fn + Face/Shldr",
+            "Fn + Touchpad",
+            "Edge Settings",
+        ];
         for t in titles {
             assert!(t.is_ascii());
-            assert!(t.len() <= 24);
+            assert!(t.len() <= 24, "title too long: {t}");
         }
         let st = MapperState::new(Config::default());
         let snap = ControllerSnapshot::default();
         for rows in [
             EdgeMenu::main_rows(&st, &snap),
-            EdgeMenu::bind_rows(&st.cfg, &EDGE_INPUTS, false),
+            EdgeMenu::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false),
+            EdgeMenu::bind_rows(&st.cfg, &REGULAR_INPUTS, false),
             EdgeMenu::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false),
             EdgeMenu::bind_rows(&st.cfg, &SWIPE_INPUTS, false),
             EdgeMenu::fn_layer_rows(&st.cfg),
+            EdgeMenu::bind_rows(&st.cfg, &FN_EDGE_INPUTS, true),
+            EdgeMenu::bind_rows(&st.cfg, &REGULAR_INPUTS, true),
+            EdgeMenu::bind_rows(&st.cfg, &FN_TP_INPUTS, true),
             EdgeMenu::settings_rows(&st.cfg),
         ] {
             assert!(!rows.is_empty());
