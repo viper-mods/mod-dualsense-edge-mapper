@@ -1,0 +1,33 @@
+[package]
+name = "viper-dualsense-edge-mapper"
+description = "Map DualSense Edge extra buttons (Fn Left, Fn Right, Left/Right Back Paddles) and full DualSense Touchpad quadrants, taps, and 1/2-finger swipes to GTA VI & VIper mod hotkeys while keeping 100% native DualSense haptics and adaptive triggers."
+authors = ["VIper Community", "bobinson"]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "viper_dualsense_edge_mapper"
+crate-type = ["cdylib"]
+
+[features]
+# Synthetic DualSense Edge HID report injection for headless verification. Off in release builds.
+test-hook = []
+
+[dependencies]
+viper = { git = "https://github.com/viper-community/viper", rev = "a4fb9fa03e192ad88b45c4a10bcee191e778f193" }
+viper-rt = { git = "https://github.com/viper-community/viper", rev = "a4fb9fa03e192ad88b45c4a10bcee191e778f193" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

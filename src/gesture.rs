@@ -1,0 +1,668 @@
+//! Deterministic DualSense Edge & Touchpad gesture state machine.
+//!
+//! Translates raw [`ParsedReport`] frames into clean virtual input events:
+//! - 4 DualSense Edge physical buttons (`Fn Left`, `Fn Right`, `Left Back Paddle`, `Right Back Paddle`)
+//! - 4-quadrant Touchpad physical clicks (`Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right`)
+//! - 4-quadrant Touchpad taps / touches (`TapOnRelease` or `TouchOnEnter`)
+//! - 4-direction 1-Finger Swipes (`Up`, `Down`, `Left`, `Right`)
+//! - 4-direction 2-Finger Swipes (`Up`, `Down`, `Left`, `Right`)
+//! - Optional **Fn Shift Layer** (`Off`, `FnLeft`, `FnRight`, `Both`) doubling mappable inputs
+//!   while still firing a solo Fn quick-tap if no combo was pressed!
+
+use alloc::vec::Vec;
+
+use crate::dualsense_hid::{ParsedReport, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
+
+pub const INPUT_COUNT: usize = 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub enum InputId {
+    FnLeft = 0,
+    FnRight = 1,
+    PaddleLeft = 2,
+    PaddleRight = 3,
+    TpClickTL = 4,
+    TpClickTR = 5,
+    TpClickBL = 6,
+    TpClickBR = 7,
+    TpTapTL = 8,
+    TpTapTR = 9,
+    TpTapBL = 10,
+    TpTapBR = 11,
+    SwipeUp = 12,
+    SwipeDown = 13,
+    SwipeLeft = 14,
+    SwipeRight = 15,
+    Swipe2Up = 16,
+    Swipe2Down = 17,
+    Swipe2Left = 18,
+    Swipe2Right = 19,
+}
+
+impl InputId {
+    pub const ALL: [InputId; INPUT_COUNT] = [
+        InputId::FnLeft,
+        InputId::FnRight,
+        InputId::PaddleLeft,
+        InputId::PaddleRight,
+        InputId::TpClickTL,
+        InputId::TpClickTR,
+        InputId::TpClickBL,
+        InputId::TpClickBR,
+        InputId::TpTapTL,
+        InputId::TpTapTR,
+        InputId::TpTapBL,
+        InputId::TpTapBR,
+        InputId::SwipeUp,
+        InputId::SwipeDown,
+        InputId::SwipeLeft,
+        InputId::SwipeRight,
+        InputId::Swipe2Up,
+        InputId::Swipe2Down,
+        InputId::Swipe2Left,
+        InputId::Swipe2Right,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            InputId::FnLeft => "fn_left",
+            InputId::FnRight => "fn_right",
+            InputId::PaddleLeft => "paddle_left",
+            InputId::PaddleRight => "paddle_right",
+            InputId::TpClickTL => "tp_click_tl",
+            InputId::TpClickTR => "tp_click_tr",
+            InputId::TpClickBL => "tp_click_bl",
+            InputId::TpClickBR => "tp_click_br",
+            InputId::TpTapTL => "tp_tap_tl",
+            InputId::TpTapTR => "tp_tap_tr",
+            InputId::TpTapBL => "tp_tap_bl",
+            InputId::TpTapBR => "tp_tap_br",
+            InputId::SwipeUp => "swipe_up",
+            InputId::SwipeDown => "swipe_down",
+            InputId::SwipeLeft => "swipe_left",
+            InputId::SwipeRight => "swipe_right",
+            InputId::Swipe2Up => "swipe2_up",
+            InputId::Swipe2Down => "swipe2_down",
+            InputId::Swipe2Left => "swipe2_left",
+            InputId::Swipe2Right => "swipe2_right",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            InputId::FnLeft => "Fn Left",
+            InputId::FnRight => "Fn Right",
+            InputId::PaddleLeft => "Left Back Paddle (L4)",
+            InputId::PaddleRight => "Right Back Paddle (R4)",
+            InputId::TpClickTL => "TP Click Top-Left",
+            InputId::TpClickTR => "TP Click Top-Right",
+            InputId::TpClickBL => "TP Click Bottom-Left",
+            InputId::TpClickBR => "TP Click Bottom-Right",
+            InputId::TpTapTL => "TP Tap Top-Left",
+            InputId::TpTapTR => "TP Tap Top-Right",
+            InputId::TpTapBL => "TP Tap Bottom-Left",
+            InputId::TpTapBR => "TP Tap Bottom-Right",
+            InputId::SwipeUp => "Swipe Up",
+            InputId::SwipeDown => "Swipe Down",
+            InputId::SwipeLeft => "Swipe Left",
+            InputId::SwipeRight => "Swipe Right",
+            InputId::Swipe2Up => "2-Finger Swipe Up",
+            InputId::Swipe2Down => "2-Finger Swipe Down",
+            InputId::Swipe2Left => "2-Finger Swipe Left",
+            InputId::Swipe2Right => "2-Finger Swipe Right",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Quadrant {
+    #[default]
+    TopLeft = 0,
+    TopRight = 1,
+    BottomLeft = 2,
+    BottomRight = 3,
+}
+
+impl Quadrant {
+    pub fn from_xy(x: u16, y: u16) -> Self {
+        let right = x >= TOUCHPAD_WIDTH / 2;
+        let bottom = y >= TOUCHPAD_HEIGHT / 2;
+        match (right, bottom) {
+            (false, false) => Quadrant::TopLeft,
+            (true, false) => Quadrant::TopRight,
+            (false, true) => Quadrant::BottomLeft,
+            (true, true) => Quadrant::BottomRight,
+        }
+    }
+
+    pub fn short(self) -> &'static str {
+        match self {
+            Quadrant::TopLeft => "TL",
+            Quadrant::TopRight => "TR",
+            Quadrant::BottomLeft => "BL",
+            Quadrant::BottomRight => "BR",
+        }
+    }
+
+    pub fn click_input(self) -> InputId {
+        match self {
+            Quadrant::TopLeft => InputId::TpClickTL,
+            Quadrant::TopRight => InputId::TpClickTR,
+            Quadrant::BottomLeft => InputId::TpClickBL,
+            Quadrant::BottomRight => InputId::TpClickBR,
+        }
+    }
+
+    pub fn tap_input(self) -> InputId {
+        match self {
+            Quadrant::TopLeft => InputId::TpTapTL,
+            Quadrant::TopRight => InputId::TpTapTR,
+            Quadrant::BottomLeft => InputId::TpTapBL,
+            Quadrant::BottomRight => InputId::TpTapBR,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TapMode {
+    /// Fires on quick finger lift if travel < swipe threshold and no click occurred (zero stray taps).
+    #[default]
+    TapOnRelease = 0,
+    /// Fires immediately on touchdown inside a quadrant.
+    TouchOnEnter = 1,
+}
+
+impl TapMode {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::TouchOnEnter,
+            _ => Self::TapOnRelease,
+        }
+    }
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::TapOnRelease => Self::TouchOnEnter,
+            Self::TouchOnEnter => Self::TapOnRelease,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TapOnRelease => "Tap on Release",
+            Self::TouchOnEnter => "Touch on Enter",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FnLayerMode {
+    /// Fn Left and Fn Right act as regular independent buttons only.
+    #[default]
+    Off = 0,
+    /// Holding Fn Left activates the Fn Shift Layer (quick solo press still fires Fn Left!).
+    FnLeft = 1,
+    /// Holding Fn Right activates the Fn Shift Layer.
+    FnRight = 2,
+    /// Holding either Fn Left or Fn Right activates the Fn Shift Layer.
+    Both = 3,
+}
+
+impl FnLayerMode {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::FnLeft,
+            2 => Self::FnRight,
+            3 => Self::Both,
+            _ => Self::Off,
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::FnLeft,
+            Self::FnLeft => Self::FnRight,
+            Self::FnRight => Self::Both,
+            Self::Both => Self::Off,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::FnLeft => "Hold Fn Left",
+            Self::FnRight => "Hold Fn Right",
+            Self::Both => "Hold Either Fn",
+        }
+    }
+    pub fn is_shift_fn_left(self) -> bool {
+        matches!(self, Self::FnLeft | Self::Both)
+    }
+    pub fn is_shift_fn_right(self) -> bool {
+        matches!(self, Self::FnRight | Self::Both)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GestureParams {
+    pub swipe_threshold_px: u16,
+    pub tap_max_ms: u16,
+    pub tap_mode: TapMode,
+    pub fn_layer_mode: FnLayerMode,
+}
+
+impl Default for GestureParams {
+    fn default() -> Self {
+        Self {
+            swipe_threshold_px: 260,
+            tap_max_ms: 320,
+            tap_mode: TapMode::TapOnRelease,
+            fn_layer_mode: FnLayerMode::Off,
+        }
+    }
+}
+
+/// Output virtual event emitted by [`GestureTracker::update`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GestureEvent {
+    /// Physical button / paddle / touchpad click pressed (hold-capable).
+    HoldStart { input: InputId, fn_layer: bool },
+    /// Physical button / paddle / touchpad click released.
+    HoldEnd { input: InputId, fn_layer: bool },
+    /// Discrete pulse gesture (touchpad tap, 1-finger swipe, 2-finger swipe, or solo Fn shift tap).
+    Pulse { input: InputId, fn_layer: bool },
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GestureTracker {
+    prev_fn_l: bool,
+    prev_fn_r: bool,
+    fn_l_used_as_shift: bool,
+    fn_r_used_as_shift: bool,
+    fn_l_hold_layer: Option<bool>,
+    fn_r_hold_layer: Option<bool>,
+
+    prev_pad_l: bool,
+    pad_l_layer: bool,
+    prev_pad_r: bool,
+    pad_r_layer: bool,
+
+    prev_click: bool,
+    active_click: Option<(InputId, bool)>,
+    last_quadrant: Quadrant,
+
+    // Single-finger tracking
+    f1_down: bool,
+    f1_start_x: i32,
+    f1_start_y: i32,
+    f1_start_ms: u64,
+    f1_start_quad: Quadrant,
+    f1_consumed: bool, // true if swipe, click, or 2-finger gesture happened during this touch
+
+    // Two-finger tracking
+    f2_down: bool,
+    f2_start_x: i32,
+    f2_start_y: i32,
+    f2_consumed: bool,
+}
+
+impl GestureTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) -> Vec<GestureEvent> {
+        let mut out = Vec::new();
+        if let Some(layer) = self.fn_l_hold_layer.take() {
+            out.push(GestureEvent::HoldEnd { input: InputId::FnLeft, fn_layer: layer });
+        }
+        if let Some(layer) = self.fn_r_hold_layer.take() {
+            out.push(GestureEvent::HoldEnd { input: InputId::FnRight, fn_layer: layer });
+        }
+        if self.prev_pad_l {
+            out.push(GestureEvent::HoldEnd { input: InputId::PaddleLeft, fn_layer: self.pad_l_layer });
+        }
+        if self.prev_pad_r {
+            out.push(GestureEvent::HoldEnd { input: InputId::PaddleRight, fn_layer: self.pad_r_layer });
+        }
+        if let Some((input, layer)) = self.active_click.take() {
+            out.push(GestureEvent::HoldEnd { input, fn_layer: layer });
+        }
+        *self = Self::default();
+        out
+    }
+
+    fn shift_active(&self, r: &ParsedReport, params: GestureParams) -> bool {
+        (params.fn_layer_mode.is_shift_fn_left() && r.fn_left)
+            || (params.fn_layer_mode.is_shift_fn_right() && r.fn_right)
+    }
+
+    fn mark_shift_used(&mut self, r: &ParsedReport, params: GestureParams) {
+        if params.fn_layer_mode.is_shift_fn_left() && r.fn_left {
+            self.fn_l_used_as_shift = true;
+        }
+        if params.fn_layer_mode.is_shift_fn_right() && r.fn_right {
+            self.fn_r_used_as_shift = true;
+        }
+    }
+
+    /// Processes one parsed HID report at `now_ms` and returns any emitted [`GestureEvent`]s.
+    pub fn update(&mut self, r: &ParsedReport, now_ms: u64, params: GestureParams) -> Vec<GestureEvent> {
+        let mut out = Vec::new();
+        let shift = self.shift_active(r, params);
+
+        // 1. Fn Left (either direct hold button or shift-layer modifier with solo-tap fallback).
+        if r.fn_left && !self.prev_fn_l {
+            self.fn_l_used_as_shift = false;
+            if !params.fn_layer_mode.is_shift_fn_left() {
+                let layer = params.fn_layer_mode.is_shift_fn_right() && r.fn_right;
+                if layer {
+                    self.fn_r_used_as_shift = true;
+                }
+                self.fn_l_hold_layer = Some(layer);
+                out.push(GestureEvent::HoldStart { input: InputId::FnLeft, fn_layer: layer });
+            }
+        } else if !r.fn_left && self.prev_fn_l {
+            if let Some(layer) = self.fn_l_hold_layer.take() {
+                out.push(GestureEvent::HoldEnd { input: InputId::FnLeft, fn_layer: layer });
+            } else if params.fn_layer_mode.is_shift_fn_left() && !self.fn_l_used_as_shift {
+                out.push(GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false });
+            }
+            self.fn_l_used_as_shift = false;
+        }
+        self.prev_fn_l = r.fn_left;
+
+        // 2. Fn Right
+        if r.fn_right && !self.prev_fn_r {
+            self.fn_r_used_as_shift = false;
+            if !params.fn_layer_mode.is_shift_fn_right() {
+                let layer = params.fn_layer_mode.is_shift_fn_left() && r.fn_left;
+                if layer {
+                    self.fn_l_used_as_shift = true;
+                }
+                self.fn_r_hold_layer = Some(layer);
+                out.push(GestureEvent::HoldStart { input: InputId::FnRight, fn_layer: layer });
+            }
+        } else if !r.fn_right && self.prev_fn_r {
+            if let Some(layer) = self.fn_r_hold_layer.take() {
+                out.push(GestureEvent::HoldEnd { input: InputId::FnRight, fn_layer: layer });
+            } else if params.fn_layer_mode.is_shift_fn_right() && !self.fn_r_used_as_shift {
+                out.push(GestureEvent::Pulse { input: InputId::FnRight, fn_layer: false });
+            }
+            self.fn_r_used_as_shift = false;
+        }
+        self.prev_fn_r = r.fn_right;
+
+        // 3. Left Back Paddle (L4)
+        if r.paddle_left && !self.prev_pad_l {
+            self.pad_l_layer = shift;
+            if shift {
+                self.mark_shift_used(r, params);
+            }
+            out.push(GestureEvent::HoldStart { input: InputId::PaddleLeft, fn_layer: shift });
+        } else if !r.paddle_left && self.prev_pad_l {
+            out.push(GestureEvent::HoldEnd { input: InputId::PaddleLeft, fn_layer: self.pad_l_layer });
+        }
+        self.prev_pad_l = r.paddle_left;
+
+        // 4. Right Back Paddle (R4)
+        if r.paddle_right && !self.prev_pad_r {
+            self.pad_r_layer = shift;
+            if shift {
+                self.mark_shift_used(r, params);
+            }
+            out.push(GestureEvent::HoldStart { input: InputId::PaddleRight, fn_layer: shift });
+        } else if !r.paddle_right && self.prev_pad_r {
+            out.push(GestureEvent::HoldEnd { input: InputId::PaddleRight, fn_layer: self.pad_r_layer });
+        }
+        self.prev_pad_r = r.paddle_right;
+
+        // 5. Touchpad finger & quadrant tracking (1920 x 1080)
+        let f0 = r.fingers[0];
+        let f1 = r.fingers[1];
+        let active_count = usize::from(f0.active) + usize::from(f1.active);
+        let primary = if f0.active {
+            Some(f0)
+        } else if f1.active {
+            Some(f1)
+        } else {
+            None
+        };
+        if let Some(pf) = primary {
+            self.last_quadrant = Quadrant::from_xy(pf.x, pf.y);
+        }
+
+        // 6. Touchpad physical click -> 4-quadrant click (suppresses tap for this touch!)
+        if r.touchpad_click && !self.prev_click {
+            let quad = primary.map(|f| Quadrant::from_xy(f.x, f.y)).unwrap_or(self.last_quadrant);
+            let input = quad.click_input();
+            self.f1_consumed = true;
+            self.f2_consumed = true;
+            self.active_click = Some((input, shift));
+            if shift {
+                self.mark_shift_used(r, params);
+            }
+            out.push(GestureEvent::HoldStart { input, fn_layer: shift });
+        } else if !r.touchpad_click && self.prev_click {
+            if let Some((input, layer)) = self.active_click.take() {
+                out.push(GestureEvent::HoldEnd { input, fn_layer: layer });
+            }
+        }
+        self.prev_click = r.touchpad_click;
+
+        if !r.has_touchpad {
+            return out;
+        }
+
+        let thresh = (params.swipe_threshold_px as i32).clamp(100, 900);
+
+        // 7. Two-finger swipe tracking
+        if active_count == 2 {
+            let mx = (f0.x as i32 + f1.x as i32) / 2;
+            let my = (f0.y as i32 + f1.y as i32) / 2;
+            if !self.f2_down {
+                self.f2_down = true;
+                self.f2_start_x = mx;
+                self.f2_start_y = my;
+                self.f2_consumed = r.touchpad_click;
+                self.f1_consumed = true; // Never fire 1-finger tap or swipe during 2-finger gesture!
+            } else if !self.f2_consumed {
+                let dx = mx - self.f2_start_x;
+                let dy = my - self.f2_start_y;
+                if let Some(dir) = classify_swipe(dx, dy, thresh, true) {
+                    self.f2_consumed = true;
+                    if shift {
+                        self.mark_shift_used(r, params);
+                    }
+                    out.push(GestureEvent::Pulse { input: dir, fn_layer: shift });
+                }
+            }
+        } else if active_count == 0 {
+            self.f2_down = false;
+            self.f2_consumed = false;
+        } else {
+            // Dropped from 2 fingers back to 1 finger: keep f1_consumed so lifting the second finger
+            // never triggers a stray 1-finger swipe or tap.
+            if self.f2_down {
+                self.f1_consumed = true;
+            }
+        }
+
+        // 8. Single-finger swipe & quadrant tap tracking
+        if active_count == 1 {
+            let pf = primary.unwrap();
+            let q = Quadrant::from_xy(pf.x, pf.y);
+            if !self.f1_down {
+                self.f1_down = true;
+                self.f1_start_x = pf.x as i32;
+                self.f1_start_y = pf.y as i32;
+                self.f1_start_ms = now_ms;
+                self.f1_start_quad = q;
+                self.f1_consumed = r.touchpad_click || self.f2_down;
+                if params.tap_mode == TapMode::TouchOnEnter && !self.f1_consumed {
+                    self.f1_consumed = true;
+                    if shift {
+                        self.mark_shift_used(r, params);
+                    }
+                    out.push(GestureEvent::Pulse { input: q.tap_input(), fn_layer: shift });
+                }
+            } else if !self.f1_consumed {
+                let dx = pf.x as i32 - self.f1_start_x;
+                let dy = pf.y as i32 - self.f1_start_y;
+                if let Some(dir) = classify_swipe(dx, dy, thresh, false) {
+                    self.f1_consumed = true;
+                    if shift {
+                        self.mark_shift_used(r, params);
+                    }
+                    out.push(GestureEvent::Pulse { input: dir, fn_layer: shift });
+                }
+            }
+        } else if active_count == 0 && self.f1_down {
+            if params.tap_mode == TapMode::TapOnRelease && !self.f1_consumed {
+                let dur = now_ms.saturating_sub(self.f1_start_ms);
+                if dur <= params.tap_max_ms as u64 {
+                    if shift {
+                        self.mark_shift_used(r, params);
+                    }
+                    out.push(GestureEvent::Pulse {
+                        input: self.f1_start_quad.tap_input(),
+                        fn_layer: shift,
+                    });
+                }
+            }
+            self.f1_down = false;
+            self.f1_consumed = false;
+        }
+
+        out
+    }
+}
+
+/// Classifies `(dx, dy)` into a 4-way swipe once travel reaches `thresh` and the dominant axis
+/// clearly exceeds the minor axis (`>= 1.35x`, preventing accidental diagonal misfires).
+fn classify_swipe(dx: i32, dy: i32, thresh: i32, two_finger: bool) -> Option<InputId> {
+    let ax = dx.abs();
+    let ay = dy.abs();
+    if ax < thresh && ay < thresh {
+        return None;
+    }
+    if ax >= ay {
+        if ax * 100 < ay * 135 {
+            return None;
+        }
+        Some(match (dx > 0, two_finger) {
+            (true, false) => InputId::SwipeRight,
+            (false, false) => InputId::SwipeLeft,
+            (true, true) => InputId::Swipe2Right,
+            (false, true) => InputId::Swipe2Left,
+        })
+    } else {
+        if ay * 100 < ax * 135 {
+            return None;
+        }
+        Some(match (dy > 0, two_finger) {
+            (true, false) => InputId::SwipeDown,
+            (false, false) => InputId::SwipeUp,
+            (true, true) => InputId::Swipe2Down,
+            (false, true) => InputId::Swipe2Up,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dualsense_hid::{TouchFinger, Transport};
+
+    fn rep(fn_l: bool, pad_l: bool, click: bool, f0: Option<(u16, u16)>, f1: Option<(u16, u16)>) -> ParsedReport {
+        ParsedReport {
+            transport: Transport::Usb,
+            is_edge: true,
+            has_touchpad: true,
+            fn_left: fn_l,
+            paddle_left: pad_l,
+            touchpad_click: click,
+            fingers: [
+                f0.map(|(x, y)| TouchFinger { active: true, id: 1, x, y }).unwrap_or_default(),
+                f1.map(|(x, y)| TouchFinger { active: true, id: 2, x, y }).unwrap_or_default(),
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn four_quadrant_hit_testing_matches_1920x1080() {
+        assert_eq!(Quadrant::from_xy(0, 0), Quadrant::TopLeft);
+        assert_eq!(Quadrant::from_xy(959, 539), Quadrant::TopLeft);
+        assert_eq!(Quadrant::from_xy(960, 0), Quadrant::TopRight);
+        assert_eq!(Quadrant::from_xy(1919, 539), Quadrant::TopRight);
+        assert_eq!(Quadrant::from_xy(0, 540), Quadrant::BottomLeft);
+        assert_eq!(Quadrant::from_xy(960, 540), Quadrant::BottomRight);
+        assert_eq!(Quadrant::from_xy(1919, 1079), Quadrant::BottomRight);
+    }
+
+    #[test]
+    fn swipe_fires_once_and_suppresses_tap_on_release() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams::default();
+
+        // Touch down at (400, 800)
+        assert!(tr.update(&rep(false, false, false, Some((400, 800)), None), 100, p).is_empty());
+        // Drag up 300px -> (400, 500) -> fires SwipeUp once
+        let ev = tr.update(&rep(false, false, false, Some((400, 500)), None), 140, p);
+        assert_eq!(ev, alloc::vec![GestureEvent::Pulse { input: InputId::SwipeUp, fn_layer: false }]);
+        // Continue dragging up -> does not re-fire
+        assert!(tr.update(&rep(false, false, false, Some((400, 200)), None), 180, p).is_empty());
+        // Lift finger quickly -> MUST NOT emit a stray tap!
+        assert!(tr.update(&rep(false, false, false, None, None), 200, p).is_empty());
+    }
+
+    #[test]
+    fn quick_tap_fires_quadrant_and_physical_click_suppresses_tap() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams::default();
+
+        // Quick tap in Bottom-Right (1400, 800)
+        assert!(tr.update(&rep(false, false, false, Some((1400, 800)), None), 100, p).is_empty());
+        let ev = tr.update(&rep(false, false, false, None, None), 180, p);
+        assert_eq!(ev, alloc::vec![GestureEvent::Pulse { input: InputId::TpTapBR, fn_layer: false }]);
+
+        // Physical click in Top-Right (1500, 200) -> HoldStart/HoldEnd TpClickTR, NO TpTapTR on lift!
+        let ev1 = tr.update(&rep(false, false, true, Some((1500, 200)), None), 500, p);
+        assert_eq!(ev1, alloc::vec![GestureEvent::HoldStart { input: InputId::TpClickTR, fn_layer: false }]);
+        let ev2 = tr.update(&rep(false, false, false, Some((1500, 200)), None), 560, p);
+        assert_eq!(ev2, alloc::vec![GestureEvent::HoldEnd { input: InputId::TpClickTR, fn_layer: false }]);
+        let ev3 = tr.update(&rep(false, false, false, None, None), 590, p);
+        assert!(ev3.is_empty(), "releasing finger after physical click must not fire a tap");
+    }
+
+    #[test]
+    fn two_finger_swipe_suppresses_one_finger_swipe_and_tap() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams::default();
+
+        assert!(tr.update(&rep(false, false, false, Some((500, 500)), Some((700, 500))), 100, p).is_empty());
+        let ev = tr.update(&rep(false, false, false, Some((820, 500)), Some((1020, 500))), 150, p);
+        assert_eq!(ev, alloc::vec![GestureEvent::Pulse { input: InputId::Swipe2Right, fn_layer: false }]);
+        // Lifting one finger then the other emits nothing
+        assert!(tr.update(&rep(false, false, false, Some((1020, 500)), None), 180, p).is_empty());
+        assert!(tr.update(&rep(false, false, false, None, None), 210, p).is_empty());
+    }
+
+    #[test]
+    fn fn_shift_layer_routes_combo_and_preserves_solo_fn_tap() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams { fn_layer_mode: FnLayerMode::FnLeft, ..Default::default() };
+
+        // 1. Solo Fn Left press & release -> emits Pulse FnLeft
+        assert!(tr.update(&rep(true, false, false, None, None), 100, p).is_empty());
+        let solo = tr.update(&rep(false, false, false, None, None), 180, p);
+        assert_eq!(solo, alloc::vec![GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false }]);
+
+        // 2. Hold Fn Left + press Left Paddle -> emits PaddleLeft on fn_layer=true, and releasing Fn Left does NOT fire solo FnLeft!
+        assert!(tr.update(&rep(true, false, false, None, None), 300, p).is_empty());
+        let combo = tr.update(&rep(true, true, false, None, None), 340, p);
+        assert_eq!(combo, alloc::vec![GestureEvent::HoldStart { input: InputId::PaddleLeft, fn_layer: true }]);
+        let rel_pad = tr.update(&rep(true, false, false, None, None), 400, p);
+        assert_eq!(rel_pad, alloc::vec![GestureEvent::HoldEnd { input: InputId::PaddleLeft, fn_layer: true }]);
+        let rel_fn = tr.update(&rep(false, false, false, None, None), 440, p);
+        assert!(rel_fn.is_empty(), "releasing Fn after a combo must not emit solo FnLeft");
+    }
+}

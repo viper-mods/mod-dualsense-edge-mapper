@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DualSense Edge &amp; Touchpad Mapper</title>
+<style>
+  :root {
+    --bg: transparent;
+    --card: rgba(18, 22, 32, 0.84);
+    --card-hi: rgba(28, 35, 50, 0.92);
+    --border: rgba(255, 255, 255, 0.11);
+    --border-hi: rgba(96, 165, 250, 0.55);
+    --text: #eef2ff;
+    --muted: #94a3b8;
+    --accent: #60a5fa;
+    --accent-2: #a78bfa;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .hero {
+    background: linear-gradient(135deg, rgba(30, 41, 66, 0.88), rgba(18, 22, 34, 0.88));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .hero h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+  .hero p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.32);
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .card-head {
+    width: 100%; background: transparent; border: 0; color: var(--text);
+    padding: 11px 14px; display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; text-align: left; font-weight: 650; font-size: 13px;
+  }
+  .card-head:hover { background: rgba(255, 255, 255, 0.03); }
+  .chev { transition: transform 0.16s ease; color: var(--muted); font-size: 11px; }
+  .card.collapsed .chev { transform: rotate(-90deg); }
+  .card.collapsed .card-body { display: none; }
+  .card-body { padding: 4px 14px 14px; border-top: 1px solid rgba(255,255,255,0.06); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
+  .tabs { display: inline-flex; background: rgba(10, 13, 20, 0.7); border: 1px solid var(--border); border-radius: 9px; padding: 3px; gap: 3px; }
+  .tab {
+    border: 0; background: transparent; color: var(--muted); padding: 5px 11px;
+    border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .tab.active { background: rgba(96, 165, 250, 0.22); color: #fff; }
+  .btn {
+    background: rgba(255, 255, 255, 0.07); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 11px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--border-hi); }
+  .btn.primary { background: rgba(96, 165, 250, 0.22); border-color: var(--border-hi); color: #fff; }
+  .btn.danger { background: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.35); color: #fecaca; }
+
+  /* Interactive Visual DualSense Edge Diagram */
+  .edge-stage {
+    display: grid; grid-template-columns: 1fr; gap: 12px;
+    background: radial-gradient(circle at 50% 25%, rgba(96, 165, 250, 0.11), rgba(10, 14, 22, 0.72));
+    border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+  }
+  .tp-shell { display: grid; grid-template-columns: 52px 1fr 52px; grid-template-rows: 34px 1fr 34px; gap: 6px; align-items: center; justify-items: center; max-width: 520px; width: 100%; margin: 0 auto; }
+  .swipe-btn {
+    width: 100%; height: 100%; min-height: 32px; border-radius: 8px;
+    background: rgba(167, 139, 250, 0.12); border: 1px solid rgba(167, 139, 250, 0.32);
+    color: var(--text); cursor: pointer; font-size: 11px; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 6px;
+  }
+  .swipe-btn:hover, .quad:hover, .edge-btn:hover, .pill-slot:hover { border-color: var(--accent); background: rgba(96, 165, 250, 0.2); }
+  .selected-slot { border-color: #38bdf8 !important; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.22) !important; }
+  .has-bind { border-color: rgba(52, 211, 153, 0.55) !important; }
+  .tp-grid {
+    grid-column: 2; grid-row: 2; width: 100%; min-height: 124px;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px;
+    padding: 8px; border-radius: 12px;
+    background: rgba(12, 16, 26, 0.92); border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .quad {
+    border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04); color: var(--text);
+    cursor: pointer; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .slot-name { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .slot-val { font-size: 12px; color: #fff; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .edge-lower {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 620px; width: 100%; margin: 0 auto;
+  }
+  .edge-btn {
+    border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05);
+    color: var(--text); padding: 9px 8px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  .twof-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 620px; width: 100%; margin: 0 auto; }
+  .pill-slot {
+    border-radius: 8px; border: 1px solid rgba(167, 139, 250, 0.28); background: rgba(167, 139, 250, 0.09);
+    color: var(--text); padding: 6px 8px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+
+  /* Active Slot Editor */
+  .editor {
+    margin-top: 10px; padding: 12px; border-radius: 10px;
+    background: rgba(10, 14, 22, 0.78); border: 1px solid var(--border-hi);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .editor-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .editor-title { font-size: 13px; font-weight: 700; color: #fff; }
+  .editor-controls { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+  input[type="text"], select {
+    background: rgba(15, 20, 32, 0.95); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 12px; width: 100%;
+  }
+  .capture-on { background: rgba(251, 191, 36, 0.24) !important; border-color: var(--warn) !important; color: #fef3c7 !important; }
+  .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05); color: var(--muted);
+    border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer;
+  }
+  .chip:hover { color: #fff; border-color: var(--accent); }
+
+  /* Settings rows */
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .row:last-child { border-bottom: 0; }
+  .row-info strong { display: block; font-size: 12.5px; }
+  .row-info span { display: block; font-size: 11.5px; color: var(--muted); }
+  .ctrl { min-width: 190px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  input[type="range"] { width: 130px; accent-color: var(--accent); }
+  input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .val-pill { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+  .bind-table { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+  .bind-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.03); cursor: pointer;
+  }
+  .bind-item:hover { border-color: var(--border-hi); }
+  .status-bar { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  @media (max-width: 620px) {
+    .edge-lower, .twof-row, .bind-table { grid-template-columns: repeat(2, 1fr); }
+    .editor-controls { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h1>DualSense Edge &amp; Touchpad Mapper</h1>
+      <p>Shared read-only USB &amp; Bluetooth HID — keeps 100% native PS5 haptics, adaptive triggers &amp; rumble untouched.</p>
+    </div>
+    <span class="badge" id="saveBadge">Ready</span>
+  </div>
+
+  <!-- 1. Interactive DualSense Edge Diagram + Slot Editor -->
+  <div class="card" id="cardDiagram">
+    <button class="card-head" data-toggle="cardDiagram">
+      <span>Visual DualSense Edge &amp; Touchpad Mapper</span>
+      <span class="chev">&#9660;</span>
+    </button>
+    <div class="card-body">
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="tab active" id="layerBase">Base Layer (20)</button>
+          <button class="tab" id="layerFn">Fn Shift Layer (18)</button>
+        </div>
+        <div class="tabs">
+          <button class="tab active" id="tpModeClick">Touchpad: Clicks</button>
+          <button class="tab" id="tpModeTap">Touchpad: Taps</button>
+        </div>
+      </div>
+
+      <div class="edge-stage">
+        <div class="tp-shell">
+          <div></div>
+          <button class="swipe-btn" data-slot="swipe_up">
+            <span class="slot-name">&#8593; Swipe Up</span>
+            <span class="slot-val" id="v_swipe_up">None</span>
+          </button>
+          <div></div>
+
+          <button class="swipe-btn" data-slot="swipe_left">
+            <span class="slot-name">&#8592; Left</span>
+            <span class="slot-val" id="v_swipe_left">None</span>
+          </button>
+
+          <div class="tp-grid">
+            <button class="quad" id="qTL" data-slot="tp_click_tl">
+              <span class="slot-name" id="n_qTL">Click Top-Left</span>
+              <span class="slot-val" id="v_qTL">None</span>
+            </button>
+            <button class="quad" id="qTR" data-slot="tp_click_tr">
+              <span class="slot-name" id="n_qTR">Click Top-Right</span>
+              <span class="slot-val" id="v_qTR">None</span>
+            </button>
+            <button class="quad" id="qBL" data-slot="tp_click_bl">
+              <span class="slot-name" id="n_qBL">Click Bottom-Left</span>
+              <span class="slot-val" id="v_qBL">None</span>
+            </button>
+            <button class="quad" id="qBR" data-slot="tp_click_br">
+              <span class="slot-name" id="n_qBR">Click Bottom-Right</span>
+              <span class="slot-val" id="v_qBR">None</span>
+            </button>
+          </div>
+
+          <button class="swipe-btn" data-slot="swipe_right">
+            <span class="slot-name">Right &#8594;</span>
+            <span class="slot-val" id="v_swipe_right">None</span>
+          </button>
+
+          <div></div>
+          <button class="swipe-btn" data-slot="swipe_down">
+            <span class="slot-name">&#8595; Swipe Down</span>
+            <span class="slot-val" id="v_swipe_down">None</span>
+          </button>
+          <div></div>
+        </div>
+
+        <div class="edge-lower">
+          <button class="edge-btn" data-slot="paddle_left">
+            <span class="slot-name">Back Paddle L4</span>
+            <span class="slot-val" id="v_paddle_left">None</span>
+          </button>
+          <button class="edge-btn" data-slot="fn_left" id="btnFnLeft">
+            <span class="slot-name">Fn Left</span>
+            <span class="slot-val" id="v_fn_left">None</span>
+          </button>
+          <button class="edge-btn" data-slot="fn_right" id="btnFnRight">
+            <span class="slot-name">Fn Right</span>
+            <span class="slot-val" id="v_fn_right">None</span>
+          </button>
+          <button class="edge-btn" data-slot="paddle_right">
+            <span class="slot-name">Back Paddle R4</span>
+            <span class="slot-val" id="v_paddle_right">None</span>
+          </button>
+        </div>
+
+        <div class="twof-row">
+          <button class="pill-slot" data-slot="swipe2_up">
+            <span class="slot-name">2F &#8593; Up</span>
+            <span class="slot-val" id="v_swipe2_up">None</span>
+          </button>
+          <button class="pill-slot" data-slot="swipe2_down">
+            <span class="slot-name">2F &#8595; Down</span>
+            <span class="slot-val" id="v_swipe2_down">None</span>
+          </button>
+          <button class="pill-slot" data-slot="swipe2_left">
+            <span class="slot-name">2F &#8592; Left</span>
+            <span class="slot-val" id="v_swipe2_left">None</span>
+          </button>
+          <button class="pill-slot" data-slot="swipe2_right">
+            <span class="slot-name">2F &#8594; Right</span>
+            <span class="slot-val" id="v_swipe2_right">None</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="editor">
+        <div class="editor-top">
+          <span class="editor-title" id="edTitle">Selected: Back Paddle L4 (Base Layer)</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn" id="presetRacing">Preset: Manual Transmission</button>
+            <button class="btn" id="presetFlight">Preset: Flight &amp; Menus</button>
+            <button class="btn danger" id="presetClear">Clear All</button>
+          </div>
+        </div>
+        <div class="editor-controls">
+          <input type="text" id="edInput" placeholder="e.g. PageUp, F9, Ctrl+Shift+T, menu:viper-remove-flight-ceiling:menu" />
+          <button class="btn primary" id="edCapture">Press Key to Capture</button>
+          <button class="btn" id="edClearSlot">Unbind</button>
+        </div>
+        <div class="quick-chips" id="quickChips"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Gesture & Layer Tuning -->
+  <div class="card" id="cardTuning">
+    <button class="card-head" data-toggle="cardTuning">
+      <span>General &amp; Gesture Settings</span>
+      <span class="chev">&#9660;</span>
+    </button>
+    <div class="card-body">
+      <div class="row">
+        <div class="row-info">
+          <strong>Mapper Enabled</strong>
+          <span>Master switch for DualSense Edge &amp; Touchpad input mapping.</span>
+        </div>
+        <div class="ctrl"><input type="checkbox" id="enabled" /></div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Fn Shift Layer</strong>
+          <span>Hold Fn Left/Right to access the 18 Fn-Layer bindings (quick solo tap still fires Fn!).</span>
+        </div>
+        <div class="ctrl">
+          <select id="fn_layer_mode">
+            <option value="0">Off (Independent Buttons)</option>
+            <option value="1">Hold Fn Left</option>
+            <option value="2">Hold Fn Right</option>
+            <option value="3">Hold Either Fn</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Touchpad Tap Mode</strong>
+          <span>Tap on Release prevents swipes &amp; physical clicks from accidentally firing quadrant taps.</span>
+        </div>
+        <div class="ctrl">
+          <select id="tap_mode">
+            <option value="0">Tap on Release (Recommended)</option>
+            <option value="1">Touch on Enter (Instant)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Swipe Minimum Travel</strong>
+          <span>Distance on the 1920&#215;1080 touchpad required to register a 1F or 2F swipe.</span>
+        </div>
+        <div class="ctrl">
+          <input type="range" id="swipe_threshold_px" min="120" max="700" step="10" />
+          <span class="val-pill" id="p_swipe_threshold_px">260 px</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Tap Maximum Duration</strong>
+          <span>Maximum finger-down time (ms) for a touch to register as a Tap on Release.</span>
+        </div>
+        <div class="ctrl">
+          <input type="range" id="tap_max_ms" min="100" max="600" step="10" />
+          <span class="val-pill" id="p_tap_max_ms">320 ms</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Tap &amp; Swipe Key Pulse</strong>
+          <span>Key press hold duration (ms) for discrete taps and swipes.</span>
+        </div>
+        <div class="ctrl">
+          <input type="range" id="pulse_ms" min="30" max="250" step="5" />
+          <span class="val-pill" id="p_pulse_ms">65 ms</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Pause Mapped Keys In Menus</strong>
+          <span>Prevents stray touchpad brushes while navigating VIper menus (direct menu: binds still work).</span>
+        </div>
+        <div class="ctrl"><input type="checkbox" id="pause_in_menus" /></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. All Bindings Overview -->
+  <div class="card collapsed" id="cardAll">
+    <button class="card-head" data-toggle="cardAll">
+      <span>All Active Bindings Overview</span>
+      <span class="chev">&#9660;</span>
+    </button>
+    <div class="card-body">
+      <div class="bind-table" id="allBindTable"></div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span>Tip: Click any button/quadrant/swipe above, then click <strong>Press Key to Capture</strong> or pick a direct VIper menu chip.</span>
+    <span id="countSummary">0 bound</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  const SLOTS = [
+    { key: "fn_left", label: "Fn Left", fnEligible: false },
+    { key: "fn_right", label: "Fn Right", fnEligible: false },
+    { key: "paddle_left", label: "Left Back Paddle (L4)", fnEligible: true },
+    { key: "paddle_right", label: "Right Back Paddle (R4)", fnEligible: true },
+    { key: "tp_click_tl", label: "TP Click Top-Left", fnEligible: true },
+    { key: "tp_click_tr", label: "TP Click Top-Right", fnEligible: true },
+    { key: "tp_click_bl", label: "TP Click Bottom-Left", fnEligible: true },
+    { key: "tp_click_br", label: "TP Click Bottom-Right", fnEligible: true },
+    { key: "tp_tap_tl", label: "TP Tap Top-Left", fnEligible: true },
+    { key: "tp_tap_tr", label: "TP Tap Top-Right", fnEligible: true },
+    { key: "tp_tap_bl", label: "TP Tap Bottom-Left", fnEligible: true },
+    { key: "tp_tap_br", label: "TP Tap Bottom-Right", fnEligible: true },
+    { key: "swipe_up", label: "Swipe Up", fnEligible: true },
+    { key: "swipe_down", label: "Swipe Down", fnEligible: true },
+    { key: "swipe_left", label: "Swipe Left", fnEligible: true },
+    { key: "swipe_right", label: "Swipe Right", fnEligible: true },
+    { key: "swipe2_up", label: "2-Finger Swipe Up", fnEligible: true },
+    { key: "swipe2_down", label: "2-Finger Swipe Down", fnEligible: true },
+    { key: "swipe2_left", label: "2-Finger Swipe Left", fnEligible: true },
+    { key: "swipe2_right", label: "2-Finger Swipe Right", fnEligible: true }
+  ];
+
+  const QUICK_CHIPS = [
+    ["PageUp", "PageUp (Shift +)"],
+    ["PageDown", "PageDown (Shift -)"],
+    ["End", "End (MT Mode)"],
+    ["Home", "Home (VR Recenter)"],
+    ["F4", "F4 (Trainer)"],
+    ["F9", "F9"],
+    ["F10", "F10"],
+    ["F11", "F11"],
+    ["F12", "F12"],
+    ["Minus", "Minus"],
+    ["menu:viper-remove-flight-ceiling:menu", "Menu: Aircraft Tools"],
+    ["menu:viper-manual-transmission:menu", "Menu: Manual Trans."],
+    ["menu:viper-dualsense-options:menu", "Menu: DualSense Opt."]
+  ];
+
+  const DEFAULTS = {
+    enabled: true,
+    swipe_threshold_px: 260,
+    tap_max_ms: 320,
+    tap_mode: 0,
+    pulse_ms: 65,
+    fn_layer_mode: 0,
+    pause_in_menus: true
+  };
+
+  let parsedDoc = { mod: {} };
+  let activeLayer = "base"; // "base" | "fn"
+  let tpView = "click";     // "click" | "tap"
+  let selectedSlot = "paddle_left";
+  let capturing = false;
+  let saveTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function tomlKey(slotKey, layer) {
+    return (layer === "fn" ? "fn_" : "bind_") + slotKey;
+  }
+
+  function getVal(slotKey, layer) {
+    const m = parsedDoc.mod || {};
+    const v = m[tomlKey(slotKey, layer)];
+    return typeof v === "string" ? v.trim() : "";
+  }
+
+  function setVal(slotKey, layer, val) {
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    m[tomlKey(slotKey, layer)] = String(val || "").trim();
+  }
+
+  function shortDisplay(v) {
+    if (!v) return "None";
+    if (v.startsWith("menu:")) {
+      const mod = v.slice(5).split(":")[0].replace(/^viper-/, "");
+      return "Menu: " + mod;
+    }
+    if (v.startsWith("export:")) {
+      return "Bus: " + v.slice(7).replace(/^viper-/, "");
+    }
+    return v;
+  }
+
+  function setBadge(text, ok) {
+    const el = $("saveBadge");
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = ok ? "#34d399" : "#fbbf24";
+  }
+
+  function scheduleSave() {
+    setBadge("Saving...", false);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        if (window.viperMod && window.viperMod.saveParsed) {
+          await window.viperMod.saveParsed(parsedDoc);
+        }
+        setBadge("Saved", true);
+      } catch (e) {
+        setBadge("Save error", false);
+      }
+    }, 180);
+  }
+
+  function updatePills() {
+    $("p_swipe_threshold_px").textContent = $("swipe_threshold_px").value + " px";
+    $("p_tap_max_ms").textContent = $("tap_max_ms").value + " ms";
+    $("p_pulse_ms").textContent = $("pulse_ms").value + " ms";
+  }
+
+  function renderDiagram() {
+    $("layerBase").classList.toggle("active", activeLayer === "base");
+    $("layerFn").classList.toggle("active", activeLayer === "fn");
+    $("tpModeClick").classList.toggle("active", tpView === "click");
+    $("tpModeTap").classList.toggle("active", tpView === "tap");
+
+    const qPrefix = tpView === "click" ? "tp_click_" : "tp_tap_";
+    const qTitle = tpView === "click" ? "Click " : "Tap ";
+    const quads = [
+      ["qTL", qPrefix + "tl", qTitle + "Top-Left"],
+      ["qTR", qPrefix + "tr", qTitle + "Top-Right"],
+      ["qBL", qPrefix + "bl", qTitle + "Bottom-Left"],
+      ["qBR", qPrefix + "br", qTitle + "Bottom-Right"]
+    ];
+    quads.forEach(([id, slot, name]) => {
+      const btn = $(id);
+      btn.setAttribute("data-slot", slot);
+      $("n_" + id).textContent = name;
+      const v = getVal(slot, activeLayer);
+      $("v_" + id).textContent = shortDisplay(v);
+      btn.classList.toggle("has-bind", !!v);
+      btn.classList.toggle("selected-slot", selectedSlot === slot);
+    });
+
+    const directSlots = [
+      "swipe_up", "swipe_down", "swipe_left", "swipe_right",
+      "swipe2_up", "swipe2_down", "swipe2_left", "swipe2_right",
+      "paddle_left", "paddle_right", "fn_left", "fn_right"
+    ];
+    directSlots.forEach((slot) => {
+      const layerFor = (slot === "fn_left" || slot === "fn_right") ? "base" : activeLayer;
+      const v = getVal(slot, layerFor);
+      const valEl = $("v_" + slot);
+      if (valEl) valEl.textContent = shortDisplay(v);
+      const btn = document.querySelector('[data-slot="' + slot + '"]');
+      if (btn) {
+        btn.classList.toggle("has-bind", !!v);
+        btn.classList.toggle("selected-slot", selectedSlot === slot);
+      }
+    });
+
+    // Dim Fn buttons visually when viewing Fn Shift Layer
+    $("btnFnLeft").style.opacity = activeLayer === "fn" ? "0.55" : "1";
+    $("btnFnRight").style.opacity = activeLayer === "fn" ? "0.55" : "1";
+
+    const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
+    const effLayer = info.fnEligible ? activeLayer : "base";
+    $("edTitle").textContent = "Selected: " + info.label + " (" + (effLayer === "fn" ? "Fn Shift Layer" : "Base Layer") + ")";
+    $("edInput").value = getVal(info.key, effLayer);
+
+    // Overview table + bound count
+    let totalBound = 0;
+    const table = $("allBindTable");
+    table.innerHTML = "";
+    SLOTS.forEach((s) => {
+      const bv = getVal(s.key, "base");
+      const fv = s.fnEligible ? getVal(s.key, "fn") : "";
+      if (bv) totalBound++;
+      if (fv) totalBound++;
+      const row = document.createElement("div");
+      row.className = "bind-item";
+      row.innerHTML = '<span style="color:var(--muted)">' + s.label + '</span><strong>' +
+        shortDisplay(bv) + (fv ? ' <span style="color:var(--accent-2)">/ Fn: ' + shortDisplay(fv) + '</span>' : '') + '</strong>';
+      row.addEventListener("click", () => {
+        selectedSlot = s.key;
+        if (s.key.startsWith("tp_tap_")) tpView = "tap";
+        else if (s.key.startsWith("tp_click_")) tpView = "click";
+        renderDiagram();
+      });
+      table.appendChild(row);
+    });
+    $("countSummary").textContent = totalBound + " binding" + (totalBound === 1 ? "" : "s") + " active";
+  }
+
+  function syncUiFromDoc() {
+    const m = parsedDoc.mod || {};
+    $("enabled").checked = m.enabled !== undefined ? !!m.enabled : DEFAULTS.enabled;
+    $("fn_layer_mode").value = String(m.fn_layer_mode !== undefined ? Number(m.fn_layer_mode) : DEFAULTS.fn_layer_mode);
+    $("tap_mode").value = String(m.tap_mode !== undefined ? Number(m.tap_mode) : DEFAULTS.tap_mode);
+    $("swipe_threshold_px").value = String(m.swipe_threshold_px !== undefined ? Number(m.swipe_threshold_px) : DEFAULTS.swipe_threshold_px);
+    $("tap_max_ms").value = String(m.tap_max_ms !== undefined ? Number(m.tap_max_ms) : DEFAULTS.tap_max_ms);
+    $("pulse_ms").value = String(m.pulse_ms !== undefined ? Number(m.pulse_ms) : DEFAULTS.pulse_ms);
+    $("pause_in_menus").checked = m.pause_in_menus !== undefined ? !!m.pause_in_menus : DEFAULTS.pause_in_menus;
+    updatePills();
+    renderDiagram();
+  }
+
+  function collectSettings() {
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    m.enabled = $("enabled").checked;
+    m.fn_layer_mode = Number($("fn_layer_mode").value);
+    m.tap_mode = Number($("tap_mode").value);
+    m.swipe_threshold_px = Number($("swipe_threshold_px").value);
+    m.tap_max_ms = Number($("tap_max_ms").value);
+    m.pulse_ms = Number($("pulse_ms").value);
+    m.pause_in_menus = $("pause_in_menus").checked;
+    updatePills();
+    scheduleSave();
+  }
+
+  function keyEventToName(ev) {
+    const code = ev.code || "";
+    if (/^Key([A-Z])$/.test(code)) return code.slice(3);
+    if (/^Digit([0-9])$/.test(code)) return code.slice(5);
+    if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+    if (/^Numpad([0-9])$/.test(code)) return code;
+    const map = {
+      NumpadAdd: "NumpadAdd", NumpadSubtract: "NumpadSubtract",
+      NumpadMultiply: "NumpadMultiply", NumpadDivide: "NumpadDivide", NumpadDecimal: "NumpadDecimal",
+      PageUp: "PageUp", PageDown: "PageDown", Home: "Home", End: "End",
+      Insert: "Insert", Delete: "Delete", Pause: "Pause", Space: "Space",
+      Tab: "Tab", Enter: "Enter", Backspace: "Backspace", Minus: "Minus", Equal: "Equals",
+      ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+      Comma: "Comma", Period: "Period", Slash: "Slash", BracketLeft: "LBracket", BracketRight: "RBracket"
+    };
+    return map[code] || "";
+  }
+
+  // Build quick chips
+  const chipHost = $("quickChips");
+  QUICK_CHIPS.forEach(([val, lbl]) => {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = lbl;
+    b.addEventListener("click", () => {
+      const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
+      const effLayer = info.fnEligible ? activeLayer : "base";
+      setVal(info.key, effLayer, val);
+      renderDiagram();
+      scheduleSave();
+    });
+    chipHost.appendChild(b);
+  });
+
+  // Wire collapsible cards
+  document.querySelectorAll("[data-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const card = $(btn.getAttribute("data-toggle"));
+      if (card) card.classList.toggle("collapsed");
+    });
+  });
+
+  // Wire layer & touchpad mode tabs
+  $("layerBase").addEventListener("click", () => { activeLayer = "base"; renderDiagram(); });
+  $("layerFn").addEventListener("click", () => { activeLayer = "fn"; renderDiagram(); });
+  $("tpModeClick").addEventListener("click", () => {
+    tpView = "click";
+    if (selectedSlot.startsWith("tp_tap_")) selectedSlot = selectedSlot.replace("tp_tap_", "tp_click_");
+    renderDiagram();
+  });
+  $("tpModeTap").addEventListener("click", () => {
+    tpView = "tap";
+    if (selectedSlot.startsWith("tp_click_")) selectedSlot = selectedSlot.replace("tp_click_", "tp_tap_");
+    renderDiagram();
+  });
+
+  // Wire clicking any diagram slot
+  document.querySelectorAll("[data-slot]").forEach((el) => {
+    el.addEventListener("click", () => {
+      selectedSlot = el.getAttribute("data-slot");
+      capturing = false;
+      $("edCapture").classList.remove("capture-on");
+      $("edCapture").textContent = "Press Key to Capture";
+      renderDiagram();
+    });
+  });
+
+  // Editor input & capture
+  $("edInput").addEventListener("input", () => {
+    const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
+    const effLayer = info.fnEligible ? activeLayer : "base";
+    setVal(info.key, effLayer, $("edInput").value);
+    renderDiagram();
+    scheduleSave();
+  });
+  $("edClearSlot").addEventListener("click", () => {
+    const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
+    const effLayer = info.fnEligible ? activeLayer : "base";
+    setVal(info.key, effLayer, "");
+    renderDiagram();
+    scheduleSave();
+  });
+  $("edCapture").addEventListener("click", () => {
+    capturing = !capturing;
+    $("edCapture").classList.toggle("capture-on", capturing);
+    $("edCapture").textContent = capturing ? "Listening... (Esc cancels)" : "Press Key to Capture";
+  });
+  window.addEventListener("keydown", (ev) => {
+    if (!capturing) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.code === "Escape") {
+      capturing = false;
+      $("edCapture").classList.remove("capture-on");
+      $("edCapture").textContent = "Press Key to Capture";
+      return;
+    }
+    const baseKey = keyEventToName(ev);
+    if (!baseKey) return;
+    const parts = [];
+    if (ev.ctrlKey) parts.push("Ctrl");
+    if (ev.shiftKey) parts.push("Shift");
+    if (ev.altKey) parts.push("Alt");
+    parts.push(baseKey);
+    const combo = parts.join("+");
+    const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
+    const effLayer = info.fnEligible ? activeLayer : "base";
+    setVal(info.key, effLayer, combo);
+    capturing = false;
+    $("edCapture").classList.remove("capture-on");
+    $("edCapture").textContent = "Press Key to Capture";
+    renderDiagram();
+    scheduleSave();
+  }, true);
+
+  // Presets
+  $("presetRacing").addEventListener("click", () => {
+    setVal("paddle_left", "base", "PageDown");
+    setVal("paddle_right", "base", "PageUp");
+    setVal("tp_click_tr", "base", "End");
+    setVal("swipe_up", "base", "menu:viper-manual-transmission:menu");
+    renderDiagram();
+    scheduleSave();
+  });
+  $("presetFlight").addEventListener("click", () => {
+    (parsedDoc.mod || (parsedDoc.mod = {})).fn_layer_mode = 1;
+    setVal("paddle_left", "base", "F9");
+    setVal("paddle_right", "base", "F10");
+    setVal("tp_click_tl", "base", "menu:viper-remove-flight-ceiling:menu");
+    setVal("swipe_up", "base", "Home");
+    setVal("swipe_down", "base", "Minus");
+    syncUiFromDoc();
+    scheduleSave();
+  });
+  $("presetClear").addEventListener("click", () => {
+    SLOTS.forEach((s) => {
+      setVal(s.key, "base", "");
+      if (s.fnEligible) setVal(s.key, "fn", "");
+    });
+    renderDiagram();
+    scheduleSave();
+  });
+
+  // Wire settings inputs
+  ["enabled", "fn_layer_mode", "tap_mode", "swipe_threshold_px", "tap_max_ms", "pulse_ms", "pause_in_menus"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", collectSettings);
+    el.addEventListener("change", collectSettings);
+  });
+
+  async function init() {
+    try {
+      if (window.viperMod && window.viperMod.getParsed) {
+        const p = await window.viperMod.getParsed();
+        if (p && typeof p === "object") parsedDoc = p;
+        if (!parsedDoc.mod) parsedDoc.mod = {};
+      }
+      if (window.viperMod && window.viperMod.onConfig) {
+        window.viperMod.onConfig(async () => {
+          const p = await window.viperMod.getParsed();
+          if (p && typeof p === "object") {
+            parsedDoc = p;
+            if (!parsedDoc.mod) parsedDoc.mod = {};
+            syncUiFromDoc();
+          }
+        });
+      }
+    } catch (_) {}
+    syncUiFromDoc();
+  }
+  init();
+})();
+</script>
+</body>
+</html>
