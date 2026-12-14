@@ -78,12 +78,20 @@ pub struct TouchFinger {
     pub y: u16,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ParsedReport {
     pub transport: Transport,
     pub is_edge: bool,
     pub report_id: u8,
     pub report_len: u16,
+    /// Left Stick X (`0..=255`, center `128`).
+    pub lx: u8,
+    /// Left Stick Y (`0..=255`, center `128`, `0` = Up, `255` = Down).
+    pub ly: u8,
+    /// Right Stick X (`0..=255`, center `128`).
+    pub rx: u8,
+    /// Right Stick Y (`0..=255`, center `128`, `0` = Up, `255` = Down).
+    pub ry: u8,
     pub buttons0: u8,
     pub buttons1: u8,
     pub buttons2: u8,
@@ -114,6 +122,53 @@ pub struct ParsedReport {
     pub paddle_right: bool,
     pub fingers: [TouchFinger; 2],
     pub has_touchpad: bool,
+}
+
+impl ParsedReport {
+    pub const NEUTRAL: Self = Self {
+        transport: Transport::Unknown,
+        is_edge: false,
+        report_id: 0,
+        report_len: 0,
+        lx: 128,
+        ly: 128,
+        rx: 128,
+        ry: 128,
+        buttons0: 0,
+        buttons1: 0,
+        buttons2: 0,
+        dpad_up: false,
+        dpad_down: false,
+        dpad_left: false,
+        dpad_right: false,
+        square: false,
+        cross: false,
+        circle: false,
+        triangle: false,
+        l1: false,
+        r1: false,
+        l2: false,
+        r2: false,
+        create: false,
+        options: false,
+        l3: false,
+        r3: false,
+        ps_home: false,
+        touchpad_click: false,
+        mic_mute: false,
+        fn_left: false,
+        fn_right: false,
+        paddle_left: false,
+        paddle_right: false,
+        fingers: [TouchFinger { active: false, id: 0, x: 0, y: 0 }; 2],
+        has_touchpad: false,
+    };
+}
+
+impl Default for ParsedReport {
+    fn default() -> Self {
+        Self::NEUTRAL
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -177,17 +232,25 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
         _ => return None,
     };
 
-    let (buttons0, buttons1, buttons2) = if has_touchpad {
+    let (lx, ly, rx, ry, buttons0, buttons1, buttons2) = if has_touchpad {
         if report.len() <= base + 9 {
             return None;
         }
-        (report[base + 7], report[base + 8], report[base + 9])
+        (
+            report[base],
+            report[base + 1],
+            report[base + 2],
+            report[base + 3],
+            report[base + 7],
+            report[base + 8],
+            report[base + 9],
+        )
     } else {
-        // Bluetooth Simple report (0x01, 10 bytes): buttons sit at bytes 5, 6, 7.
+        // Bluetooth Simple report (0x01, 10 bytes): sticks at 1..5, buttons at 5, 6, 7.
         if report.len() <= 7 {
             return None;
         }
-        (report[5], report[6], report[7])
+        (report[1], report[2], report[3], report[4], report[5], report[6], report[7])
     };
 
     let dpad_hat = buttons0 & BTN0_DPAD_MASK;
@@ -210,6 +273,10 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
         is_edge,
         report_id: rid,
         report_len: report.len().min(u16::MAX as usize) as u16,
+        lx,
+        ly,
+        rx,
+        ry,
         buttons0,
         buttons1,
         buttons2,
@@ -323,7 +390,6 @@ mod imp {
     const ERROR_IO_PENDING: u32 = 997;
     const ERROR_NO_MORE_ITEMS: u32 = 259;
     const HIDP_STATUS_SUCCESS: u32 = 0x0011_0000;
-    const MAX_DRAIN: usize = 128;
 
     type LoadLibraryW = unsafe extern "system" fn(*const u16) -> *const u8;
     type CreateFileW = unsafe extern "system" fn(*const u16, u32, u32, *mut c_void, u32, u32, Handle) -> Handle;
@@ -689,7 +755,7 @@ mod imp {
         .unwrap_or(false)
     }
 
-    pub fn poll(try_reconnect: bool) -> ControllerSnapshot {
+    pub fn poll(try_reconnect: bool, batch: &mut Vec<ParsedReport>) -> ControllerSnapshot {
         let Some(a) = api() else { return ControllerSnapshot::default() };
         with_open(|slot| {
             if slot.is_none() && try_reconnect {
@@ -701,7 +767,7 @@ mod imp {
             let is_edge = pad.snap.pid == PID_DUALSENSE_EDGE;
             let mut disconnected = false;
             unsafe {
-                for _ in 0..MAX_DRAIN {
+                for _ in 0..32 {
                     let mut n = 0u32;
                     if pad.pending.in_flight {
                         if (a.overlapped_result)(pad.handle, &mut pad.pending.ov, &mut n, 0) == 0 {
@@ -724,6 +790,7 @@ mod imp {
                                 pad.snap.transport = parsed.transport;
                                 pad.snap.parsed = parsed;
                                 pad.snap.reports = pad.snap.reports.wrapping_add(1);
+                                batch.push(parsed);
                                 if !parsed.has_touchpad && parsed.transport == Transport::Bluetooth {
                                     wake_bt_full_mode_if_needed(a, pad);
                                 }
@@ -788,7 +855,9 @@ mod imp {
 mod imp {
     use super::*;
     pub fn rescan() -> bool { false }
-    pub fn poll(_try_reconnect: bool) -> ControllerSnapshot { ControllerSnapshot::default() }
+    pub fn poll(_try_reconnect: bool, _batch: &mut Vec<ParsedReport>) -> ControllerSnapshot {
+        ControllerSnapshot::default()
+    }
     pub fn close() {}
 }
 
@@ -872,9 +941,13 @@ mod tests {
 
     #[test]
     fn parses_all_regular_dualsense_buttons_usb_and_bt() {
-        // USB 0x01: buttons[0]=byte 8, buttons[1]=byte 9, buttons[2]=byte 10
+        // USB 0x01: sticks=bytes 1..5, buttons[0]=byte 8, buttons[1]=byte 9, buttons[2]=byte 10
         let mut usb = [0u8; 64];
         usb[0] = 0x01;
+        usb[1] = 20;   // lx left
+        usb[2] = 240;  // ly down
+        usb[3] = 255;  // rx right
+        usb[4] = 10;   // ry up
         // D-Pad NE (1 => Up + Right) + Cross + Triangle
         usb[8] = 1 | BTN0_CROSS | BTN0_TRIANGLE;
         // L1 + R2 + Create + L3
@@ -882,16 +955,21 @@ mod tests {
         // PS + Mute
         usb[10] = BTN2_PS_HOME | BTN2_MIC_MUTE;
         let pu = parse_report(&usb, true).expect("valid USB report");
+        assert_eq!((pu.lx, pu.ly, pu.rx, pu.ry), (20, 240, 255, 10));
         assert!(pu.dpad_up && pu.dpad_right && !pu.dpad_down && !pu.dpad_left);
         assert!(pu.cross && pu.triangle && !pu.square && !pu.circle);
         assert!(pu.l1 && !pu.r1 && !pu.l2 && pu.r2);
         assert!(pu.create && !pu.options && pu.l3 && !pu.r3);
         assert!(pu.ps_home && pu.mic_mute);
 
-        // Bluetooth 0x31: buttons[0]=byte 9, buttons[1]=byte 10, buttons[2]=byte 11
+        // Bluetooth 0x31: sticks=bytes 2..6, buttons[0]=byte 9, buttons[1]=byte 10, buttons[2]=byte 11
         let mut bt = [0u8; 78];
         bt[0] = 0x31;
         bt[1] = 0x02;
+        bt[2] = 128;
+        bt[3] = 0;
+        bt[4] = 64;
+        bt[5] = 192;
         // D-Pad SW (5 => Down + Left) + Square + Circle
         bt[9] = 5 | BTN0_SQUARE | BTN0_CIRCLE;
         // R1 + L2 + Options + R3
@@ -899,6 +977,7 @@ mod tests {
         // PS only
         bt[11] = BTN2_PS_HOME;
         let pb = parse_report(&bt, true).expect("valid BT report");
+        assert_eq!((pb.lx, pb.ly, pb.rx, pb.ry), (128, 0, 64, 192));
         assert!(!pb.dpad_up && !pb.dpad_right && pb.dpad_down && pb.dpad_left);
         assert!(pb.square && pb.circle && !pb.cross && !pb.triangle);
         assert!(!pb.l1 && pb.r1 && pb.l2 && !pb.r2);

@@ -2,9 +2,11 @@
 //! DualSense Edge (`054C:0DF2`) & DualSense (`054C:0CE6`) USB/Bluetooth HID mapper for GTA VI.
 //!
 //! Preserves 100% native DualSense haptics, adaptive triggers, and PS5 rumble without DS4Windows
-//! or DSX, while mapping Fn Left, Fn Right, Left/Right Back Paddles (L4/R4), 4-quadrant Touchpad
-//! Clicks, 4-quadrant Taps, 1-Finger & 2-Finger Swipes, and an optional Fn Shift Layer to any
-//! keyboard key/combo or direct VIper mod menu/bus action.
+//! or DSX, while mapping ALL DualSense & DualSense Edge buttons, 4-quadrant Touchpad Clicks &
+//! Taps, 1-Finger & 2-Finger Swipes, Left/Right Analog Sticks (to Mouse or 4-Way Digital),
+//! Mouse-Direction buttons, optional Fn Shift Layer, and Fn Preset Cycling — with a synchronous
+//! per-frame `CControlMgr::Update` hook for 0-leak native Touchpad Click override and a 250 Hz
+//! worker thread with minimum-hold + rapid-shift queuing so zero taps are ever dropped.
 
 #![no_std]
 extern crate alloc;
@@ -17,6 +19,7 @@ mod menu;
 mod suppress;
 mod worker;
 
+use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -25,14 +28,14 @@ use core::cell::RefCell;
 use viper::{Flow, Game, Mod, Result};
 
 use crate::config::Config;
-use crate::dispatch::Dispatcher;
-use crate::gesture::GestureTracker;
+use crate::dispatch::PendingHomeAction;
 use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.2";
+const MOD_VERSION: &str = "0.1.3";
 const TICK_MS: u64 = 16;
+const BUS_SCAN_MS: u64 = 4000;
 
 fn load_config(g: &Game<'_>, m_settings: &[(String, String)]) -> Config {
     let mut cfg = Config::default();
@@ -44,6 +47,7 @@ fn load_config(g: &Game<'_>, m_settings: &[(String, String)]) -> Config {
 }
 
 pub(crate) fn save_config(g: &Game<'_>, cfg: &Config) {
+    worker::set_config(cfg);
     let store = g.store();
     for (k, v) in cfg.to_kv() {
         let _ = store.set(&k, &v);
@@ -61,29 +65,58 @@ fn read_mod_toml_settings(m: &Mod) -> Vec<(String, String)> {
     out
 }
 
+fn sanitize_field(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '|' | ';' | '\t' | '\r' | '\n' => ' ',
+            _ => c,
+        })
+        .collect()
+}
+
+fn encode_bus_actions(actions: &[(u8, String, String, String)]) -> String {
+    let mut items = Vec::with_capacity(actions.len());
+    for (kind, module, name, help) in actions {
+        let k = match *kind {
+            viper_rt::bus::KIND_MENU => "menu",
+            viper_rt::bus::KIND_COMMAND => "cmd",
+            _ => "export",
+        };
+        items.push(format!(
+            "{k}|{}|{}|{}",
+            sanitize_field(module),
+            sanitize_field(name),
+            sanitize_field(help)
+        ));
+    }
+    items.join(";;")
+}
+
 fn register(m: &mut Mod) {
     let toml_settings = read_mod_toml_settings(m);
     let state = Rc::new(RefCell::new(MapperState::new(Config::default())));
-    let tracker = Rc::new(RefCell::new(GestureTracker::new()));
-    let dispatcher = Rc::new(RefCell::new(Dispatcher::new()));
 
     // Canonical unbound Mod Menu registration (VIper Key Bindings assigns free F5-F12 automatically;
-    // also accessible from the controller via L3 + R3 VIper Mods picker).
+    // also accessible from the controller via View+DPadDown / L3+R3 VIper Mods picker).
     m.mod_menu(EdgeMenu::new(state.clone()));
 
     let st_start = state.clone();
-    let tr_start = tracker.clone();
-    let dp_start = dispatcher.clone();
     m.on_start(move |g| -> Result<()> {
         let cfg = load_config(g, &toml_settings);
         let (base_n, fn_n) = cfg.bound_count();
         viper::log!(
-            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, base_binds={base_n}, fn_binds={fn_n}, fn_layer={}, override_tp={})",
+            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={}, override_tp={}, min_hold={}ms)",
             cfg.enabled,
+            cfg.active_preset_idx() + 1,
+            cfg.preset_count,
+            cfg.active_preset_name(),
             cfg.fn_layer_mode.label(),
-            cfg.override_tp_click.label()
+            cfg.override_tp_click.label(),
+            cfg.min_hold_ms
         );
+        worker::set_config(&cfg);
         st_start.borrow_mut().cfg = cfg;
+        suppress::install_frame_hook();
         suppress::set_game_ready(true);
         worker::ensure_started();
 
@@ -95,47 +128,52 @@ fn register(m: &mut Mod) {
         }
 
         let st_tick = st_start.clone();
-        let tr_tick = tr_start.clone();
-        let dp_tick = dp_start.clone();
+        let mut last_bus_scan_ms: u64 = 0;
+        let mut last_bus_encoded = String::new();
         let _ = g.every(TICK_MS, move |g| {
-            if !worker::thread_running() {
-                worker::poll_fallback();
-            }
             let now = g.now_ms();
+            let menu_blocking = viper_rt::bus::any_menu_blocking(now);
+            worker::set_menu_blocking(menu_blocking);
 
             #[cfg(feature = "test-hook")]
             test_hook::step(now);
 
-            let cfg = st_tick.borrow().cfg.clone();
-            let mut disp = dp_tick.borrow_mut();
-            disp.tick(now);
-
-            if !cfg.enabled {
-                suppress::update_mask(&cfg, false, false, &dualsense_hid::ParsedReport::default(), now);
-                let releases = tr_tick.borrow_mut().reset();
-                for ev in releases {
-                    disp.apply_event(g, &cfg, ev, now, false);
-                }
-                disp.release_all();
-                return Ok(Flow::Continue);
+            if !worker::thread_running() {
+                worker::poll_fallback(now);
+                suppress::apply_now();
             }
 
-            let snap = worker::latest_snapshot();
-            if !snap.connected {
-                suppress::update_mask(&cfg, false, false, &snap.parsed, now);
-                let releases = tr_tick.borrow_mut().reset();
-                for ev in releases {
-                    disp.apply_event(g, &cfg, ev, now, false);
+            // Execute queued home-thread actions (BusMenu, BusExport, Fn Preset Cycling).
+            for act in worker::drain_home_actions() {
+                match act {
+                    PendingHomeAction::CyclePreset { delta } => {
+                        let (idx, count, name, cfg_copy) = {
+                            let mut st = st_tick.borrow_mut();
+                            let (idx, name) = st.cfg.cycle_preset(delta);
+                            (idx, st.cfg.preset_count, name, st.cfg.clone())
+                        };
+                        worker::request_release_all();
+                        save_config(g, &cfg_copy);
+                        let msg = format!("DualSense Edge: Preset {}/{} - {}", idx + 1, count, name);
+                        viper::log!("dualsense-edge-mapper: {msg}");
+                        let _ = g.notify(&msg);
+                    }
+                    other => dispatch::run_home_bus_action(g, &other, now),
                 }
-                return Ok(Flow::Continue);
             }
 
-            let menu_blocking = viper_rt::bus::any_menu_blocking(now);
-            suppress::update_mask(&cfg, true, menu_blocking, &snap.parsed, now);
-            suppress::apply_now();
-            let events = tr_tick.borrow_mut().update(&snap.parsed, now, cfg.gesture_params());
-            for ev in events {
-                disp.apply_event(g, &cfg, ev, now, menu_blocking);
+            // Periodically snapshot live running VIper bus menus & exports into `store.txt`
+            // so the Launcher HTML UI can offer a complete dropdown of all installed mod actions.
+            if last_bus_scan_ms == 0 || now.saturating_sub(last_bus_scan_ms) >= BUS_SCAN_MS {
+                last_bus_scan_ms = now;
+                let acts = dispatch::list_all_bus_actions(now);
+                let encoded = encode_bus_actions(&acts);
+                if encoded != last_bus_encoded {
+                    last_bus_encoded = encoded.clone();
+                    let store = g.store();
+                    let _ = store.set("dsedge.discovered_bus", &encoded);
+                    let _ = store.save();
+                }
             }
 
             #[cfg(feature = "test-hook")]
@@ -146,11 +184,10 @@ fn register(m: &mut Mod) {
         Ok(())
     });
 
-    let dp_unload = dispatcher.clone();
     m.on_unload(move |_g| {
-        viper::log!("dualsense-edge-mapper: unloading — releasing held keys and closing HID");
+        viper::log!("dualsense-edge-mapper: unloading — restoring hooks, releasing held keys, closing HID");
         suppress::set_game_ready(false);
-        dp_unload.borrow_mut().release_all();
+        suppress::uninstall_frame_hook();
         worker::stop();
         Ok(())
     });
@@ -179,6 +216,10 @@ mod test_hook {
     fn make_usb_snap(b2: u8, f0: Option<(u16, u16)>, f1: Option<(u16, u16)>, seq: u32) -> ControllerSnapshot {
         let mut raw = [0u8; 64];
         raw[0] = 0x01;
+        raw[1] = 128;
+        raw[2] = 128;
+        raw[3] = 128;
+        raw[4] = 128;
         raw[10] = b2;
         if let Some((x, y)) = f0 {
             raw[33..37].copy_from_slice(&pack_touch(true, 1, x, y));
@@ -206,13 +247,18 @@ mod test_hook {
 
     pub fn enable(state: &Rc<RefCell<MapperState>>) {
         ENABLED.store(true, Ordering::Release);
-        let mut st = state.borrow_mut();
-        st.cfg.enabled = true;
-        st.cfg.fn_layer_mode = FnLayerMode::FnLeft;
-        st.cfg.base_binds[InputId::PaddleLeft as usize] = ActionBind::parse("PageDown"); // VK 0x22
-        st.cfg.base_binds[InputId::SwipeUp as usize] = ActionBind::parse("F9");         // VK 0x78
-        st.cfg.base_binds[InputId::TpClickTR as usize] = ActionBind::parse("Home");     // VK 0x24
-        st.cfg.fn_binds[InputId::PaddleRight as usize] = ActionBind::parse("F10");      // VK 0x79
+        let cfg_copy = {
+            let mut st = state.borrow_mut();
+            st.cfg.enabled = true;
+            st.cfg.fn_layer_mode = FnLayerMode::FnLeft;
+            st.cfg.base_binds[InputId::PaddleLeft as usize] = ActionBind::parse("PageDown"); // VK 0x22
+            st.cfg.base_binds[InputId::SwipeUp as usize] = ActionBind::parse("F9");         // VK 0x78
+            st.cfg.base_binds[InputId::TpClickTR as usize] = ActionBind::parse("Home");     // VK 0x24
+            st.cfg.fn_binds[InputId::PaddleRight as usize] = ActionBind::parse("F10");      // VK 0x79
+            st.cfg.save_active_to_preset();
+            st.cfg.clone()
+        };
+        worker::set_config(&cfg_copy);
         viper::log!("dualsense-edge-mapper: test-hook synthetic DualSense Edge active");
     }
 
@@ -228,34 +274,20 @@ mod test_hook {
             t0
         };
         let dt = now.saturating_sub(t0);
-        let snap = if dt < 1000 {
+        let snap = if dt < 2000 {
             make_usb_snap(0, None, None, 1)
-        } else if dt < 1400 {
-            // 1. Left Back Paddle (L4) -> PageDown
+        } else if dt < 3500 {
             make_usb_snap(BTN2_EDGE_PADDLE_L, None, None, 2)
-        } else if dt < 1800 {
+        } else if dt < 4500 {
             make_usb_snap(0, None, None, 3)
-        } else if dt < 2000 {
-            // 2. Touchpad Swipe Up start (600, 820)
-            make_usb_snap(0, Some((600, 820)), None, 4)
-        } else if dt < 2400 {
-            // 2b. Touchpad Swipe Up end (600, 460) -> F9
-            make_usb_snap(0, Some((600, 460)), None, 5)
-        } else if dt < 2800 {
-            make_usb_snap(0, None, None, 6)
-        } else if dt < 3200 {
-            // 3. Touchpad Click Top-Right (1500, 200) -> Home
-            make_usb_snap(BTN2_TOUCHPAD, Some((1500, 200)), None, 7)
-        } else if dt < 3600 {
-            make_usb_snap(0, None, None, 8)
-        } else if dt < 3800 {
-            // 4a. Hold Fn Left
-            make_usb_snap(BTN2_EDGE_FN_LEFT, None, None, 9)
-        } else if dt < 4200 {
-            // 4b. Fn Left + Right Back Paddle (R4) -> F10
-            make_usb_snap(BTN2_EDGE_FN_LEFT | BTN2_EDGE_PADDLE_R, None, None, 10)
+        } else if dt < 6000 {
+            make_usb_snap(BTN2_TOUCHPAD, Some((1500, 200)), None, 4)
+        } else if dt < 7000 {
+            make_usb_snap(0, None, None, 5)
+        } else if dt < 8500 {
+            make_usb_snap(BTN2_EDGE_FN_LEFT | BTN2_EDGE_PADDLE_R, None, None, 6)
         } else {
-            make_usb_snap(0, None, None, 11)
+            make_usb_snap(0, None, None, 7)
         };
         worker::set_synthetic_snapshot(Some(snap));
     }
@@ -271,9 +303,10 @@ mod test_hook {
         LAST_LOG_MS.store(now, Ordering::Relaxed);
         let taps = dispatch::bus_key_taps();
         viper::log!(
-            "dualsense-edge-mapper: test diag polls={} dispatched={} suppress_mask=0x{:x} suppress_calls={} bus_taps(PgDn={},F9={},Home={},F10={})",
+            "dualsense-edge-mapper: test diag polls={} dispatched={} frame_hooks={} suppress_mask=0x{:x} suppress_calls={} bus_taps(PgDn={},F9={},Home={},F10={})",
             worker::poll_count(),
             dispatch::dispatch_count(),
+            suppress::frame_hook_calls(),
             suppress::active_mask(),
             suppress::suppress_call_count(),
             taps[0x22],

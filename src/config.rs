@@ -5,19 +5,69 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::gesture::{FnLayerMode, GestureParams, InputId, TapMode, INPUT_COUNT};
+use crate::gesture::{FnLayerMode, GestureParams, InputId, StickMode, TapMode, INPUT_COUNT};
 
 pub const MOD_CTRL: u8 = 1 << 0;
 pub const MOD_SHIFT: u8 = 1 << 1;
 pub const MOD_ALT: u8 = 1 << 2;
+pub const MAX_PRESETS: usize = 6;
 
-/// What a DualSense Edge button, touchpad quadrant, or swipe triggers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseDir {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl MouseDir {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MouseDir::Up => "mouse:up",
+            MouseDir::Down => "mouse:down",
+            MouseDir::Left => "mouse:left",
+            MouseDir::Right => "mouse:right",
+        }
+    }
+
+    pub fn display_label(self) -> &'static str {
+        match self {
+            MouseDir::Up => "Mouse Up",
+            MouseDir::Down => "Mouse Down",
+            MouseDir::Left => "Mouse Left",
+            MouseDir::Right => "Mouse Right",
+        }
+    }
+
+    pub fn unit_vec(self) -> (f32, f32) {
+        match self {
+            MouseDir::Up => (0.0, -1.0),
+            MouseDir::Down => (0.0, 1.0),
+            MouseDir::Left => (-1.0, 0.0),
+            MouseDir::Right => (1.0, 0.0),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mouse:up" | "mouse_up" => Some(MouseDir::Up),
+            "mouse:down" | "mouse_down" => Some(MouseDir::Down),
+            "mouse:left" | "mouse_left" => Some(MouseDir::Left),
+            "mouse:right" | "mouse_right" => Some(MouseDir::Right),
+            _ => None,
+        }
+    }
+}
+
+/// What a DualSense Edge button, touchpad quadrant, swipe, or stick direction triggers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ActionBind {
     #[default]
     None,
     /// Keyboard key or modifier combo (`Ctrl+Shift+F9`, `PageUp`, `Numpad1`, `G`, etc.).
     KeyCombo { mods: u8, vk: u8 },
+    /// Continuous relative mouse movement while held (`mouse:up`, `mouse:down`, `mouse:left`, `mouse:right`).
+    MouseDir(MouseDir),
     /// Direct VIper bus menu open (`menu:<module>:<action>`).
     BusMenu { module: String, action: String },
     /// Direct VIper bus zero-arg export call (`export:<module>:<name>`).
@@ -33,6 +83,7 @@ impl ActionBind {
         match self {
             ActionBind::None => String::new(),
             ActionBind::KeyCombo { mods, vk } => format_key_combo(*mods, *vk),
+            ActionBind::MouseDir(d) => String::from(d.as_str()),
             ActionBind::BusMenu { module, action } => format!("menu:{module}:{action}"),
             ActionBind::BusExport { module, export } => format!("export:{module}:{export}"),
         }
@@ -42,6 +93,7 @@ impl ActionBind {
         match self {
             ActionBind::None => String::from("None"),
             ActionBind::KeyCombo { mods, vk } => format_key_combo(*mods, *vk),
+            ActionBind::MouseDir(d) => String::from(d.display_label()),
             ActionBind::BusMenu { module, .. } => format!("Menu: {}", short_mod_name(module)),
             ActionBind::BusExport { module, export } => format!("Bus: {}:{export}", short_mod_name(module)),
         }
@@ -51,6 +103,9 @@ impl ActionBind {
         let s = raw.trim();
         if s.is_empty() || s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("off") {
             return ActionBind::None;
+        }
+        if let Some(md) = MouseDir::parse(s) {
+            return ActionBind::MouseDir(md);
         }
         if let Some(rest) = s.strip_prefix("menu:") {
             let mut it = rest.splitn(2, ':');
@@ -280,7 +335,90 @@ pub const QUICK_BINDS: &[&str] = &[
     "X",
     "Space",
     "Tab",
+    "mouse:up",
+    "mouse:down",
+    "mouse:left",
+    "mouse:right",
 ];
+
+/// Saved preset slot holding bindings and stick remap modes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresetSlot {
+    pub name: String,
+    pub ls_mode: StickMode,
+    pub rs_mode: StickMode,
+    pub base_binds: [ActionBind; INPUT_COUNT],
+    pub fn_binds: [ActionBind; INPUT_COUNT],
+}
+
+impl PresetSlot {
+    pub fn empty(idx: usize) -> Self {
+        Self {
+            name: format!("Preset {}", idx + 1),
+            ls_mode: StickMode::Off,
+            rs_mode: StickMode::Off,
+            base_binds: core::array::from_fn(|_| ActionBind::None),
+            fn_binds: core::array::from_fn(|_| ActionBind::None),
+        }
+    }
+
+    /// Compact single-line encoding for `store.txt` and `[mod]` TOML (`ls=..;rs=..;key=val;fn:key=val`).
+    pub fn encode_data(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if self.ls_mode != StickMode::Off {
+            parts.push(format!("ls={}", self.ls_mode as u8));
+        }
+        if self.rs_mode != StickMode::Off {
+            parts.push(format!("rs={}", self.rs_mode as u8));
+        }
+        for id in InputId::ALL {
+            let b = &self.base_binds[id as usize];
+            if !b.is_none() {
+                parts.push(format!("{}={}", id.key(), b.encode()));
+            }
+            let fb = &self.fn_binds[id as usize];
+            if !fb.is_none() {
+                parts.push(format!("fn:{}={}", id.key(), fb.encode()));
+            }
+        }
+        parts.join(";")
+    }
+
+    pub fn apply_data(&mut self, data: &str) {
+        self.ls_mode = StickMode::Off;
+        self.rs_mode = StickMode::Off;
+        for b in &mut self.base_binds {
+            *b = ActionBind::None;
+        }
+        for b in &mut self.fn_binds {
+            *b = ActionBind::None;
+        }
+        for token in data.split(';') {
+            let t = token.trim();
+            if t.is_empty() {
+                continue;
+            }
+            let Some((k, v)) = t.split_once('=') else { continue };
+            let k = k.trim();
+            let v = v.trim();
+            if k == "ls" {
+                if let Ok(n) = v.parse::<u8>() {
+                    self.ls_mode = StickMode::from_u8(n);
+                }
+            } else if k == "rs" {
+                if let Ok(n) = v.parse::<u8>() {
+                    self.rs_mode = StickMode::from_u8(n);
+                }
+            } else if let Some(fk) = k.strip_prefix("fn:") {
+                if let Some(id) = InputId::from_key(fk) {
+                    self.fn_binds[id as usize] = ActionBind::parse(v);
+                }
+            } else if let Some(id) = InputId::from_key(k) {
+                self.base_binds[id as usize] = ActionBind::parse(v);
+            }
+        }
+    }
+}
 
 /// How native GTA VI Touchpad Click (Change View / `INPUT_NEXT_CAMERA`) is overridden.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -333,10 +471,22 @@ pub struct Config {
     pub tap_max_ms: u16,
     pub tap_mode: TapMode,
     pub pulse_ms: u16,
+    /// Minimum key hold duration (ms) for fast physical taps (prevents missed rapid shifts!).
+    pub min_hold_ms: u16,
     pub fn_layer_mode: FnLayerMode,
     pub pause_in_menus: bool,
     pub override_tp_click: OverrideTouchpadMode,
     pub suppress_regular_btns: bool,
+    pub ls_mode: StickMode,
+    pub rs_mode: StickMode,
+    pub ls_deadzone: u8,
+    pub rs_deadzone: u8,
+    pub ls_mouse_sens: u8,
+    pub rs_mouse_sens: u8,
+    pub mouse_btn_speed: u8,
+    pub active_preset: u8,
+    pub preset_count: u8,
+    pub presets: [PresetSlot; MAX_PRESETS],
     pub base_binds: [ActionBind; INPUT_COUNT],
     pub fn_binds: [ActionBind; INPUT_COUNT],
 }
@@ -349,10 +499,21 @@ impl Default for Config {
             tap_max_ms: 320,
             tap_mode: TapMode::TapOnRelease,
             pulse_ms: 65,
+            min_hold_ms: 55,
             fn_layer_mode: FnLayerMode::Off,
             pause_in_menus: true,
             override_tp_click: OverrideTouchpadMode::WhenBound,
             suppress_regular_btns: false,
+            ls_mode: StickMode::Off,
+            rs_mode: StickMode::Off,
+            ls_deadzone: 14,
+            rs_deadzone: 14,
+            ls_mouse_sens: 18,
+            rs_mouse_sens: 18,
+            mouse_btn_speed: 14,
+            active_preset: 0,
+            preset_count: 3,
+            presets: core::array::from_fn(PresetSlot::empty),
             base_binds: core::array::from_fn(|_| ActionBind::None),
             fn_binds: core::array::from_fn(|_| ActionBind::None),
         }
@@ -366,7 +527,49 @@ impl Config {
             tap_max_ms: self.tap_max_ms,
             tap_mode: self.tap_mode,
             fn_layer_mode: self.fn_layer_mode,
+            ls_mode: self.ls_mode,
+            rs_mode: self.rs_mode,
+            ls_deadzone: self.ls_deadzone,
+            rs_deadzone: self.rs_deadzone,
         }
+    }
+
+    pub fn active_preset_idx(&self) -> usize {
+        (self.active_preset as usize).min(MAX_PRESETS - 1)
+    }
+
+    pub fn active_preset_name(&self) -> &str {
+        let name = self.presets[self.active_preset_idx()].name.as_str();
+        if name.is_empty() { "Preset" } else { name }
+    }
+
+    /// Snapshots current `base_binds`, `fn_binds`, `ls_mode`, `rs_mode` into `presets[active_preset]`.
+    pub fn save_active_to_preset(&mut self) {
+        let idx = self.active_preset_idx();
+        self.presets[idx].ls_mode = self.ls_mode;
+        self.presets[idx].rs_mode = self.rs_mode;
+        self.presets[idx].base_binds = self.base_binds.clone();
+        self.presets[idx].fn_binds = self.fn_binds.clone();
+    }
+
+    /// Saves the current preset slot, switches to `idx`, and loads `presets[idx]` into live fields.
+    pub fn switch_preset(&mut self, idx: usize) {
+        let idx = idx.min(MAX_PRESETS - 1);
+        self.save_active_to_preset();
+        self.active_preset = idx as u8;
+        self.ls_mode = self.presets[idx].ls_mode;
+        self.rs_mode = self.presets[idx].rs_mode;
+        self.base_binds = self.presets[idx].base_binds.clone();
+        self.fn_binds = self.presets[idx].fn_binds.clone();
+    }
+
+    /// Cycles active preset across `0..preset_count` by `delta` (`+1` or `-1`).
+    pub fn cycle_preset(&mut self, delta: i8) -> (usize, String) {
+        let n = (self.preset_count as usize).clamp(1, MAX_PRESETS);
+        let cur = self.active_preset_idx() % n;
+        let next = if delta >= 0 { (cur + 1) % n } else { (cur + n - 1) % n };
+        self.switch_preset(next);
+        (next, self.presets[next].name.clone())
     }
 
     pub fn binding(&self, input: InputId, fn_layer: bool) -> &ActionBind {
@@ -392,26 +595,43 @@ impl Config {
     }
 
     pub fn to_kv(&self) -> Vec<(String, String)> {
+        let mut copy = self.clone();
+        copy.save_active_to_preset();
         let mut kv = Vec::new();
         let b = |v: bool| String::from(if v { "true" } else { "false" });
-        kv.push((String::from("dsedge.enabled"), b(self.enabled)));
-        kv.push((String::from("dsedge.swipe_px"), format!("{}", self.swipe_threshold_px)));
-        kv.push((String::from("dsedge.tap_ms"), format!("{}", self.tap_max_ms)));
-        kv.push((String::from("dsedge.tap_mode"), format!("{}", self.tap_mode as u8)));
-        kv.push((String::from("dsedge.pulse_ms"), format!("{}", self.pulse_ms)));
-        kv.push((String::from("dsedge.fn_layer"), format!("{}", self.fn_layer_mode as u8)));
-        kv.push((String::from("dsedge.pause_menus"), b(self.pause_in_menus)));
+        kv.push((String::from("dsedge.enabled"), b(copy.enabled)));
+        kv.push((String::from("dsedge.swipe_px"), format!("{}", copy.swipe_threshold_px)));
+        kv.push((String::from("dsedge.tap_ms"), format!("{}", copy.tap_max_ms)));
+        kv.push((String::from("dsedge.tap_mode"), format!("{}", copy.tap_mode as u8)));
+        kv.push((String::from("dsedge.pulse_ms"), format!("{}", copy.pulse_ms)));
+        kv.push((String::from("dsedge.min_hold_ms"), format!("{}", copy.min_hold_ms)));
+        kv.push((String::from("dsedge.fn_layer"), format!("{}", copy.fn_layer_mode as u8)));
+        kv.push((String::from("dsedge.pause_menus"), b(copy.pause_in_menus)));
         kv.push((
             String::from("dsedge.override_tp_click"),
-            format!("{}", self.override_tp_click as u8),
+            format!("{}", copy.override_tp_click as u8),
         ));
         kv.push((
             String::from("dsedge.suppress_regular_btns"),
-            b(self.suppress_regular_btns),
+            b(copy.suppress_regular_btns),
         ));
+        kv.push((String::from("dsedge.ls_mode"), format!("{}", copy.ls_mode as u8)));
+        kv.push((String::from("dsedge.rs_mode"), format!("{}", copy.rs_mode as u8)));
+        kv.push((String::from("dsedge.ls_deadzone"), format!("{}", copy.ls_deadzone)));
+        kv.push((String::from("dsedge.rs_deadzone"), format!("{}", copy.rs_deadzone)));
+        kv.push((String::from("dsedge.ls_mouse_sens"), format!("{}", copy.ls_mouse_sens)));
+        kv.push((String::from("dsedge.rs_mouse_sens"), format!("{}", copy.rs_mouse_sens)));
+        kv.push((String::from("dsedge.mouse_btn_speed"), format!("{}", copy.mouse_btn_speed)));
+        kv.push((String::from("dsedge.active_preset"), format!("{}", copy.active_preset)));
+        kv.push((String::from("dsedge.preset_count"), format!("{}", copy.preset_count)));
+        for i in 0..MAX_PRESETS {
+            let n = i + 1;
+            kv.push((format!("dsedge.preset_{n}_name"), copy.presets[i].name.clone()));
+            kv.push((format!("dsedge.preset_{n}_data"), copy.presets[i].encode_data()));
+        }
         for id in InputId::ALL {
-            kv.push((format!("dsedge.bind.{}", id.key()), self.base_binds[id as usize].encode()));
-            kv.push((format!("dsedge.fn.{}", id.key()), self.fn_binds[id as usize].encode()));
+            kv.push((format!("dsedge.bind.{}", id.key()), copy.base_binds[id as usize].encode()));
+            kv.push((format!("dsedge.fn.{}", id.key()), copy.fn_binds[id as usize].encode()));
         }
         kv
     }
@@ -449,6 +669,12 @@ impl Config {
         {
             self.pulse_ms = v.clamp(30, 250);
         }
+        if let Some(v) = get("dsedge.min_hold_ms")
+            .or_else(|| get("min_hold_ms"))
+            .and_then(|s| s.trim().parse::<u16>().ok())
+        {
+            self.min_hold_ms = v.clamp(25, 150);
+        }
         if let Some(v) = get("dsedge.fn_layer")
             .or_else(|| get("fn_layer_mode"))
             .and_then(|s| s.trim().parse::<u8>().ok())
@@ -473,6 +699,86 @@ impl Config {
         {
             self.suppress_regular_btns = v;
         }
+        if let Some(v) = get("dsedge.ls_deadzone")
+            .or_else(|| get("ls_deadzone"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.ls_deadzone = v.clamp(4, 60);
+        }
+        if let Some(v) = get("dsedge.rs_deadzone")
+            .or_else(|| get("rs_deadzone"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.rs_deadzone = v.clamp(4, 60);
+        }
+        if let Some(v) = get("dsedge.ls_mouse_sens")
+            .or_else(|| get("ls_mouse_sens"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.ls_mouse_sens = v.clamp(2, 60);
+        }
+        if let Some(v) = get("dsedge.rs_mouse_sens")
+            .or_else(|| get("rs_mouse_sens"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.rs_mouse_sens = v.clamp(2, 60);
+        }
+        if let Some(v) = get("dsedge.mouse_btn_speed")
+            .or_else(|| get("mouse_btn_speed"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.mouse_btn_speed = v.clamp(2, 60);
+        }
+        if let Some(v) = get("dsedge.preset_count")
+            .or_else(|| get("preset_count"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.preset_count = v.clamp(1, MAX_PRESETS as u8);
+        }
+        if let Some(v) = get("dsedge.active_preset")
+            .or_else(|| get("active_preset"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.active_preset = v.min((MAX_PRESETS - 1) as u8);
+        }
+        let mut any_preset_data = false;
+        for i in 0..MAX_PRESETS {
+            let n = i + 1;
+            let nk1 = format!("dsedge.preset_{n}_name");
+            let nk2 = format!("preset_{n}_name");
+            if let Some(name) = get(&nk1).or_else(|| get(&nk2)) {
+                let t = name.trim();
+                if !t.is_empty() {
+                    self.presets[i].name = String::from(t);
+                }
+            }
+            let dk1 = format!("dsedge.preset_{n}_data");
+            let dk2 = format!("preset_{n}_data");
+            if let Some(data) = get(&dk1).or_else(|| get(&dk2)) {
+                self.presets[i].apply_data(data);
+                any_preset_data = true;
+            }
+        }
+        if any_preset_data {
+            let idx = self.active_preset_idx();
+            self.ls_mode = self.presets[idx].ls_mode;
+            self.rs_mode = self.presets[idx].rs_mode;
+            self.base_binds = self.presets[idx].base_binds.clone();
+            self.fn_binds = self.presets[idx].fn_binds.clone();
+        }
+        // Top-level stick modes & bind_*/fn_* apply on top (full v0.1.0-0.1.2 backwards compat!).
+        if let Some(v) = get("dsedge.ls_mode")
+            .or_else(|| get("ls_mode"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.ls_mode = StickMode::from_u8(v);
+        }
+        if let Some(v) = get("dsedge.rs_mode")
+            .or_else(|| get("rs_mode"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.rs_mode = StickMode::from_u8(v);
+        }
         for id in InputId::ALL {
             let k1 = format!("dsedge.bind.{}", id.key());
             let k2 = format!("bind_{}", id.key());
@@ -485,6 +791,7 @@ impl Config {
                 self.fn_binds[id as usize] = ActionBind::parse(raw);
             }
         }
+        self.save_active_to_preset();
     }
 
     /// Returns all `[mod]` TOML keys read from `mods/viper_dualsense_edge_mapper.toml`.
@@ -495,11 +802,26 @@ impl Config {
             String::from("tap_max_ms"),
             String::from("tap_mode"),
             String::from("pulse_ms"),
+            String::from("min_hold_ms"),
             String::from("fn_layer_mode"),
             String::from("pause_in_menus"),
             String::from("override_tp_click"),
             String::from("suppress_regular_btns"),
+            String::from("ls_mode"),
+            String::from("rs_mode"),
+            String::from("ls_deadzone"),
+            String::from("rs_deadzone"),
+            String::from("ls_mouse_sens"),
+            String::from("rs_mouse_sens"),
+            String::from("mouse_btn_speed"),
+            String::from("active_preset"),
+            String::from("preset_count"),
         ];
+        for i in 0..MAX_PRESETS {
+            let n = i + 1;
+            keys.push(format!("preset_{n}_name"));
+            keys.push(format!("preset_{n}_data"));
+        }
         for id in InputId::ALL {
             keys.push(format!("bind_{}", id.key()));
             keys.push(format!("fn_{}", id.key()));
@@ -545,7 +867,47 @@ mod tests {
             }
         );
         assert_eq!(e.encode(), "export:viper-dualsense-options:status");
+        assert_eq!(ActionBind::parse("mouse:up"), ActionBind::MouseDir(MouseDir::Up));
+        assert_eq!(ActionBind::parse("mouse:right").encode(), "mouse:right");
         assert_eq!(ActionBind::parse("none"), ActionBind::None);
+    }
+
+    #[test]
+    fn presets_save_cycle_and_round_trip() {
+        let mut cfg = Config::default();
+        cfg.preset_count = 3;
+        cfg.presets[0].name = String::from("Driving");
+        cfg.base_binds[InputId::PaddleLeft as usize] = ActionBind::parse("PageDown");
+        cfg.base_binds[InputId::PaddleRight as usize] = ActionBind::parse("PageUp");
+        cfg.save_active_to_preset();
+
+        cfg.switch_preset(1);
+        cfg.presets[1].name = String::from("Flight");
+        cfg.rs_mode = StickMode::Mouse;
+        cfg.base_binds[InputId::PaddleLeft as usize] = ActionBind::parse("F9");
+        cfg.base_binds[InputId::DpadUp as usize] = ActionBind::parse("mouse:up");
+        cfg.save_active_to_preset();
+
+        // Cycle forward: 1 -> 2 -> 0 (wraps around preset_count=3)
+        let (idx2, _) = cfg.cycle_preset(1);
+        assert_eq!(idx2, 2);
+        assert_eq!(cfg.base_binds[InputId::PaddleLeft as usize], ActionBind::None);
+        let (idx0, name0) = cfg.cycle_preset(1);
+        assert_eq!((idx0, name0.as_str()), (0, "Driving"));
+        assert_eq!(cfg.base_binds[InputId::PaddleLeft as usize], ActionBind::parse("PageDown"));
+        let (idx_back, name_back) = cfg.cycle_preset(-1);
+        assert_eq!((idx_back, name_back.as_str()), (2, "Preset 3"));
+
+        // Switch back to Flight and round-trip through store KV
+        cfg.switch_preset(1);
+        let kv = cfg.to_kv();
+        let mut restored = Config::default();
+        restored.apply_kv(|k| kv.iter().find(|(pk, _)| pk == k).map(|(_, v)| v.as_str()));
+        assert_eq!(restored.active_preset, 1);
+        assert_eq!(restored.rs_mode, StickMode::Mouse);
+        assert_eq!(restored.base_binds[InputId::DpadUp as usize], ActionBind::MouseDir(MouseDir::Up));
+        restored.switch_preset(0);
+        assert_eq!(restored.base_binds[InputId::PaddleRight as usize], ActionBind::parse("PageUp"));
     }
 
     #[test]
@@ -562,6 +924,7 @@ mod tests {
         cfg.base_binds[InputId::PaddleRight as usize] = ActionBind::parse("PageUp");
         cfg.base_binds[InputId::TpClickTR as usize] = ActionBind::parse("menu:viper-remove-flight-ceiling:menu");
         cfg.fn_binds[InputId::SwipeUp as usize] = ActionBind::parse("Ctrl+F10");
+        cfg.save_active_to_preset();
 
         let pairs = cfg.to_kv();
         let mut parsed = Config::default();

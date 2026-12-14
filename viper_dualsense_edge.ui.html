@@ -7,10 +7,10 @@
 <style>
   :root {
     --bg: transparent;
-    --card: rgba(18, 22, 32, 0.84);
-    --card-hi: rgba(28, 35, 50, 0.92);
+    --card: rgba(18, 22, 32, 0.86);
+    --card-hi: rgba(28, 35, 50, 0.94);
     --border: rgba(255, 255, 255, 0.11);
-    --border-hi: rgba(96, 165, 250, 0.55);
+    --border-hi: rgba(96, 165, 250, 0.58);
     --text: #eef2ff;
     --muted: #94a3b8;
     --accent: #60a5fa;
@@ -27,14 +27,14 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.42;
   }
-  .wrap { max-width: 820px; margin: 0 auto; padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
   .hero {
-    background: linear-gradient(135deg, rgba(30, 41, 66, 0.88), rgba(18, 22, 34, 0.88));
+    background: linear-gradient(135deg, rgba(30, 41, 66, 0.9), rgba(18, 22, 34, 0.9));
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 14px 16px;
+    padding: 13px 16px;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
   }
   .hero h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
@@ -59,9 +59,27 @@
   .chev { transition: transform 0.16s ease; color: var(--muted); font-size: 11px; }
   .card.collapsed .chev { transform: rotate(-90deg); }
   .card.collapsed .card-body { display: none; }
-  .card-body { padding: 4px 14px 14px; border-top: 1px solid rgba(255,255,255,0.06); }
+  .card-body { padding: 6px 14px 14px; border-top: 1px solid rgba(255,255,255,0.06); }
 
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
+  /* Preset Bar */
+  .preset-bar {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 12px; border-radius: 10px;
+    background: rgba(10, 14, 24, 0.72); border: 1px solid var(--border);
+    margin: 6px 0 10px;
+  }
+  .preset-pills { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .preset-pill {
+    border-radius: 8px; border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+    color: var(--muted); padding: 6px 6px; cursor: pointer; text-align: center;
+    font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .preset-pill:hover { border-color: var(--border-hi); color: #fff; }
+  .preset-pill.active { background: rgba(96, 165, 250, 0.24); border-color: var(--accent); color: #fff; box-shadow: 0 0 0 1px rgba(96,165,250,0.35); }
+  .preset-pill.inactive-cycle { opacity: 0.48; }
+  .preset-meta { display: grid; grid-template-columns: 1.2fr 1.1fr 0.7fr auto; gap: 8px; align-items: center; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 4px 0 10px; }
   .tabs { display: inline-flex; background: rgba(10, 13, 20, 0.7); border: 1px solid var(--border); border-radius: 9px; padding: 3px; gap: 3px; }
   .tab {
     border: 0; background: transparent; color: var(--muted); padding: 5px 11px;
@@ -70,7 +88,7 @@
   .tab.active { background: rgba(96, 165, 250, 0.22); color: #fff; }
   .btn {
     background: rgba(255, 255, 255, 0.07); color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 6px 11px; cursor: pointer; font-size: 12px; font-weight: 600;
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap;
   }
   .btn:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--border-hi); }
   .btn.primary { background: rgba(96, 165, 250, 0.22); border-color: var(--border-hi); color: #fff; }
@@ -79,16 +97,16 @@
   /* Interactive Visual DualSense Edge Diagram */
   .edge-stage {
     display: grid; grid-template-columns: 1fr; gap: 10px;
-    background: radial-gradient(circle at 50% 25%, rgba(96, 165, 250, 0.11), rgba(10, 14, 22, 0.72));
+    background: radial-gradient(circle at 50% 25%, rgba(96, 165, 250, 0.11), rgba(10, 14, 22, 0.74));
     border: 1px solid var(--border); border-radius: 12px; padding: 12px;
   }
   .shoulder-row {
     display: grid; grid-template-columns: 1fr 1fr 0.7fr 1fr 1fr; gap: 8px;
-    max-width: 720px; width: 100%; margin: 0 auto; align-items: center;
+    max-width: 740px; width: 100%; margin: 0 auto; align-items: center;
   }
   .face-row {
     display: grid; grid-template-columns: 158px 1fr 158px; gap: 10px;
-    max-width: 740px; width: 100%; margin: 0 auto; align-items: center;
+    max-width: 760px; width: 100%; margin: 0 auto; align-items: center;
   }
   .side-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .mini-top-btn {
@@ -135,8 +153,20 @@
   .slot-name { font-size: 10.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
   .slot-val { font-size: 11.5px; color: #fff; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .center-strip {
-    display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 720px; width: 100%; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 740px; width: 100%; margin: 0 auto;
   }
+  .sticks-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 740px; width: 100%; margin: 0 auto;
+  }
+  .stick-box {
+    border-radius: 10px; border: 1px solid var(--border); background: rgba(12, 16, 26, 0.72);
+    padding: 8px 10px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .stick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .stick-head strong { font-size: 12px; }
+  .stick-head select { width: auto; min-width: 145px; padding: 4px 8px; font-size: 11.5px; }
+  .stick-4way { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .stick-4way.dimmed { opacity: 0.42; }
   .paddle-row {
     display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 480px; width: 100%; margin: 0 auto;
   }
@@ -146,25 +176,26 @@
     display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; overflow: hidden;
   }
   .edge-btn.sys-hi { background: rgba(96, 165, 250, 0.1); border-color: rgba(96, 165, 250, 0.32); }
-  .twof-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 720px; width: 100%; margin: 0 auto; }
+  .twof-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 740px; width: 100%; margin: 0 auto; }
   .pill-slot {
     border-radius: 8px; border: 1px solid rgba(167, 139, 250, 0.28); background: rgba(167, 139, 250, 0.09);
     color: var(--text); padding: 6px 8px; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; overflow: hidden;
   }
 
-  /* Active Slot Editor */
+  /* Active Slot Editor + Detected Mod Actions Dropdown */
   .editor {
     margin-top: 10px; padding: 12px; border-radius: 10px;
-    background: rgba(10, 14, 22, 0.78); border: 1px solid var(--border-hi);
-    display: flex; flex-direction: column; gap: 10px;
+    background: rgba(10, 14, 22, 0.82); border: 1px solid var(--border-hi);
+    display: flex; flex-direction: column; gap: 9px;
   }
   .editor-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .editor-title { font-size: 13px; font-weight: 700; color: #fff; }
   .editor-controls { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+  .mod-picker-row { display: grid; grid-template-columns: 180px 1fr auto; gap: 8px; align-items: center; }
   input[type="text"], select {
-    background: rgba(15, 20, 32, 0.95); color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 7px 10px; font-size: 12px; width: 100%;
+    background: rgba(15, 20, 32, 0.96); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; width: 100%;
   }
   .capture-on { background: rgba(251, 191, 36, 0.24) !important; border-color: var(--warn) !important; color: #fef3c7 !important; }
   .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -173,19 +204,20 @@
     border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer;
   }
   .chip:hover { color: #fff; border-color: var(--accent); }
+  .chip.mouse-chip { border-color: rgba(167, 139, 250, 0.35); color: #ddd6fe; }
 
   /* Settings rows */
   .row {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   }
   .row:last-child { border-bottom: 0; }
   .row-info strong { display: block; font-size: 12.5px; }
   .row-info span { display: block; font-size: 11.5px; color: var(--muted); }
-  .ctrl { min-width: 190px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .ctrl { min-width: 210px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
   input[type="range"] { width: 130px; accent-color: var(--accent); }
   input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
-  .val-pill { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+  .val-pill { min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
   .bind-table { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
   .bind-item {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -193,10 +225,10 @@
     background: rgba(255,255,255,0.03); cursor: pointer;
   }
   .bind-item:hover { border-color: var(--border-hi); }
-  .status-bar { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-  @media (max-width: 680px) {
-    .face-row { grid-template-columns: 1fr; }
-    .center-strip { grid-template-columns: repeat(3, 1fr); }
+  .status-bar { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+  @media (max-width: 700px) {
+    .face-row, .sticks-row, .preset-meta, .mod-picker-row { grid-template-columns: 1fr; }
+    .preset-pills, .center-strip { grid-template-columns: repeat(3, 1fr); }
     .twof-row, .bind-table { grid-template-columns: repeat(2, 1fr); }
     .editor-controls { grid-template-columns: 1fr; }
   }
@@ -206,23 +238,48 @@
 <div class="wrap">
   <div class="hero">
     <div>
-      <h1>DualSense Edge &amp; Touchpad Mapper</h1>
-      <p>Shared read-only USB &amp; Bluetooth HID — keeps 100% native PS5 haptics, adaptive triggers &amp; rumble untouched.</p>
+      <h1>DualSense Edge &amp; Touchpad Mapper <span style="font-size:11px;color:var(--accent);font-weight:600;">v0.1.3</span></h1>
+      <p>250 Hz shared read-only HID + synchronous per-frame Touchpad override — keeps 100% native PS5 haptics &amp; triggers untouched.</p>
     </div>
     <span class="badge" id="saveBadge">Ready</span>
   </div>
 
-  <!-- 1. Interactive DualSense Edge Diagram + Slot Editor -->
+  <!-- 1. Presets + Interactive Visual DualSense Edge Diagram + Slot Editor -->
   <div class="card" id="cardDiagram">
     <button class="card-head" data-toggle="cardDiagram">
-      <span>Visual DualSense Edge &amp; Touchpad Mapper</span>
+      <span>Visual DualSense Edge, Touchpad &amp; Stick Mapper</span>
       <span class="chev">&#9660;</span>
     </button>
     <div class="card-body">
+      <!-- Saveable Presets & Fn Cycling Bar -->
+      <div class="preset-bar">
+        <div class="preset-pills" id="presetPills"></div>
+        <div class="preset-meta">
+          <input type="text" id="presetNameInput" placeholder="Active preset name..." maxlength="24" />
+          <select id="fn_layer_mode" title="Fn Button Mode">
+            <option value="0">Fn Mode: Independent Buttons</option>
+            <option value="1">Fn Mode: Shift Layer (Hold Fn Left)</option>
+            <option value="2">Fn Mode: Shift Layer (Hold Fn Right)</option>
+            <option value="3">Fn Mode: Shift Layer (Hold Either Fn)</option>
+            <option value="4">Fn Mode: Cycle Presets (FnL Prev / FnR Next)</option>
+            <option value="5">Fn Mode: Cycle Presets (Fn Left 1..N)</option>
+            <option value="6">Fn Mode: Cycle Presets (Fn Right 1..N)</option>
+          </select>
+          <select id="preset_count" title="Number of active presets for Fn cycling">
+            <option value="2">Cycle: 2 Presets</option>
+            <option value="3">Cycle: 3 Presets</option>
+            <option value="4">Cycle: 4 Presets</option>
+            <option value="5">Cycle: 5 Presets</option>
+            <option value="6">Cycle: 6 Presets</option>
+          </select>
+          <button class="btn" id="btnCopyPreset" title="Copy current preset bindings into the next preset slot">Copy &rarr; Next</button>
+        </div>
+      </div>
+
       <div class="toolbar">
         <div class="tabs">
-          <button class="tab active" id="layerBase">Base Layer (38)</button>
-          <button class="tab" id="layerFn">Fn Shift Layer (36)</button>
+          <button class="tab active" id="layerBase">Base Layer (46)</button>
+          <button class="tab" id="layerFn">Fn Shift Layer (44)</button>
         </div>
         <div class="tabs">
           <button class="tab active" id="tpModeClick">Touchpad: Clicks</button>
@@ -360,10 +417,10 @@
           </div>
         </div>
 
-        <!-- Center Sticks, Fn, PS & Mute Strip -->
+        <!-- Center Sticks Click, Fn, PS & Mute Strip -->
         <div class="center-strip">
           <button class="edge-btn" data-slot="l3">
-            <span class="slot-name">L3 Stick</span>
+            <span class="slot-name">L3 Click</span>
             <span class="slot-val" id="v_l3">None</span>
           </button>
           <button class="edge-btn" data-slot="fn_left" id="btnFnLeft">
@@ -383,9 +440,45 @@
             <span class="slot-val" id="v_fn_right">None</span>
           </button>
           <button class="edge-btn" data-slot="r3">
-            <span class="slot-name">R3 Stick</span>
+            <span class="slot-name">R3 Click</span>
             <span class="slot-val" id="v_r3">None</span>
           </button>
+        </div>
+
+        <!-- Analog Stick Remapping (Native / Mouse / 4-Way Digital) -->
+        <div class="sticks-row">
+          <div class="stick-box">
+            <div class="stick-head">
+              <strong>Left Stick Remap</strong>
+              <select id="ls_mode">
+                <option value="0">Native (Off)</option>
+                <option value="1">Mouse Look / Move</option>
+                <option value="2">4-Way Digital Buttons</option>
+              </select>
+            </div>
+            <div class="stick-4way" id="ls4wayGrid">
+              <button class="pad-btn" data-slot="ls_up"><span class="slot-name">LS &#9650;</span><span class="slot-val" id="v_ls_up">None</span></button>
+              <button class="pad-btn" data-slot="ls_down"><span class="slot-name">LS &#9660;</span><span class="slot-val" id="v_ls_down">None</span></button>
+              <button class="pad-btn" data-slot="ls_left"><span class="slot-name">LS &#9664;</span><span class="slot-val" id="v_ls_left">None</span></button>
+              <button class="pad-btn" data-slot="ls_right"><span class="slot-name">LS &#9654;</span><span class="slot-val" id="v_ls_right">None</span></button>
+            </div>
+          </div>
+          <div class="stick-box">
+            <div class="stick-head">
+              <strong>Right Stick Remap</strong>
+              <select id="rs_mode">
+                <option value="0">Native (Off)</option>
+                <option value="1">Mouse Look / Move</option>
+                <option value="2">4-Way Digital Buttons</option>
+              </select>
+            </div>
+            <div class="stick-4way" id="rs4wayGrid">
+              <button class="pad-btn" data-slot="rs_up"><span class="slot-name">RS &#9650;</span><span class="slot-val" id="v_rs_up">None</span></button>
+              <button class="pad-btn" data-slot="rs_down"><span class="slot-name">RS &#9660;</span><span class="slot-val" id="v_rs_down">None</span></button>
+              <button class="pad-btn" data-slot="rs_left"><span class="slot-name">RS &#9664;</span><span class="slot-val" id="v_rs_left">None</span></button>
+              <button class="pad-btn" data-slot="rs_right"><span class="slot-name">RS &#9654;</span><span class="slot-val" id="v_rs_right">None</span></button>
+            </div>
+          </div>
         </div>
 
         <!-- Back Paddles (Edge) -->
@@ -421,29 +514,37 @@
         </div>
       </div>
 
+      <!-- Active Slot Editor + All Detected Mod Actions Dropdown -->
       <div class="editor">
         <div class="editor-top">
-          <span class="editor-title" id="edTitle">Selected: Back Paddle L4 (Base Layer)</span>
+          <span class="editor-title" id="edTitle">Selected: Left Back Paddle (L4) (Base Layer)</span>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn" id="presetRacing">Preset: Manual Transmission</button>
-            <button class="btn" id="presetFlight">Preset: Flight &amp; Menus</button>
-            <button class="btn danger" id="presetClear">Clear All</button>
+            <button class="btn" id="presetRacing">Quick Fill: Driving</button>
+            <button class="btn" id="presetFlight">Quick Fill: Flight</button>
+            <button class="btn danger" id="presetClear">Clear Preset</button>
           </div>
         </div>
         <div class="editor-controls">
-          <input type="text" id="edInput" placeholder="e.g. PageUp, F9, Ctrl+Shift+T, menu:viper-remove-flight-ceiling:menu" />
+          <input type="text" id="edInput" placeholder="e.g. PageUp, F9, Ctrl+Shift+T, mouse:up, menu:viper-remove-flight-ceiling:menu" />
           <button class="btn primary" id="edCapture">Press Key to Capture</button>
           <button class="btn" id="edClearSlot">Unbind</button>
+        </div>
+        <div class="mod-picker-row">
+          <input type="text" id="actionFilter" placeholder="Filter mod actions..." />
+          <select id="actionDropdown">
+            <option value="">-- Pick Any Detected Mod Action or Mouse Direction --</option>
+          </select>
+          <button class="btn" id="btnRefreshMods" title="Rescan installed mods/*.toml & live VIper bus actions">Refresh Mods</button>
         </div>
         <div class="quick-chips" id="quickChips"></div>
       </div>
     </div>
   </div>
 
-  <!-- 2. Gesture & Layer Tuning -->
+  <!-- 2. General, Override, Stick & Gesture Settings -->
   <div class="card" id="cardTuning">
     <button class="card-head" data-toggle="cardTuning">
-      <span>General &amp; Gesture Settings</span>
+      <span>General, Touchpad Override, Sticks &amp; Timing Settings</span>
       <span class="chev">&#9660;</span>
     </button>
     <div class="card-body">
@@ -457,7 +558,7 @@
       <div class="row">
         <div class="row-info">
           <strong>Override Native Touchpad Click</strong>
-          <span>Blocks GTA VI's built-in Change View camera switch so touchpad quadrant clicks trigger only your mapped action.</span>
+          <span>Synchronous per-frame CControlMgr::Update hook blocks GTA VI Change View with zero leaked frames.</span>
         </div>
         <div class="ctrl">
           <select id="override_tp_click">
@@ -471,22 +572,56 @@
       <div class="row">
         <div class="row-info">
           <strong>Suppress Native Action (Regular Buttons)</strong>
-          <span>When enabled, any mapped regular DualSense button (Cross/Circle/D-Pad/L1/R1/L3/R3/Create/Options) suppresses its built-in GTA VI action.</span>
+          <span>When enabled, any mapped regular DualSense button suppresses its built-in GTA VI control underneath.</span>
         </div>
         <div class="ctrl"><input type="checkbox" id="suppress_regular_btns" /></div>
       </div>
       <div class="row">
         <div class="row-info">
-          <strong>Fn Shift Layer</strong>
-          <span>Hold Fn Left/Right to access 36 Fn-Layer bindings across paddles, touchpad &amp; all buttons (solo tap still fires Fn!).</span>
+          <strong>Min Key Hold Duration (Fast Shifts)</strong>
+          <span>Minimum key-down floor for fast paddle/button taps so rapid shifts never drop (default 55 ms).</span>
         </div>
         <div class="ctrl">
-          <select id="fn_layer_mode">
-            <option value="0">Off (Independent Buttons)</option>
-            <option value="1">Hold Fn Left</option>
-            <option value="2">Hold Fn Right</option>
-            <option value="3">Hold Either Fn</option>
-          </select>
+          <input type="range" id="min_hold_ms" min="25" max="150" step="5" />
+          <span class="val-pill" id="p_min_hold_ms">55 ms</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Mouse Direction Button Speed</strong>
+          <span>Continuous cursor/camera speed when holding a button bound to Mouse Up/Down/Left/Right.</span>
+        </div>
+        <div class="ctrl">
+          <input type="range" id="mouse_btn_speed" min="2" max="60" step="1" />
+          <span class="val-pill" id="p_mouse_btn_speed">14</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Left Stick Deadzone &amp; Mouse Sensitivity</strong>
+          <span>Applies when Left Stick Remap is Mouse or 4-Way Digital.</span>
+        </div>
+        <div class="ctrl" style="gap:6px; min-width:260px;">
+          <span style="font-size:11px;color:var(--muted);">DZ</span>
+          <input type="range" id="ls_deadzone" min="4" max="60" step="2" style="width:76px;" />
+          <span class="val-pill" id="p_ls_deadzone" style="min-width:34px;">14%</span>
+          <span style="font-size:11px;color:var(--muted);">Sens</span>
+          <input type="range" id="ls_mouse_sens" min="2" max="60" step="1" style="width:76px;" />
+          <span class="val-pill" id="p_ls_mouse_sens" style="min-width:26px;">18</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Right Stick Deadzone &amp; Mouse Sensitivity</strong>
+          <span>Applies when Right Stick Remap is Mouse or 4-Way Digital.</span>
+        </div>
+        <div class="ctrl" style="gap:6px; min-width:260px;">
+          <span style="font-size:11px;color:var(--muted);">DZ</span>
+          <input type="range" id="rs_deadzone" min="4" max="60" step="2" style="width:76px;" />
+          <span class="val-pill" id="p_rs_deadzone" style="min-width:34px;">14%</span>
+          <span style="font-size:11px;color:var(--muted);">Sens</span>
+          <input type="range" id="rs_mouse_sens" min="2" max="60" step="1" style="width:76px;" />
+          <span class="val-pill" id="p_rs_mouse_sens" style="min-width:26px;">18</span>
         </div>
       </div>
       <div class="row">
@@ -544,7 +679,7 @@
   <!-- 3. All Bindings Overview -->
   <div class="card collapsed" id="cardAll">
     <button class="card-head" data-toggle="cardAll">
-      <span>All Active Bindings Overview</span>
+      <span>All Active Bindings Overview (Current Preset)</span>
       <span class="chev">&#9660;</span>
     </button>
     <div class="card-body">
@@ -553,13 +688,14 @@
   </div>
 
   <div class="status-bar">
-    <span>Tip: Click any button/quadrant/swipe above, then click <strong>Press Key to Capture</strong> or pick a direct VIper menu chip.</span>
+    <span id="modDetectSummary">Scanning installed mods...</span>
     <span id="countSummary">0 bound</span>
   </div>
 </div>
 
 <script>
 (function () {
+  const MAX_PRESETS = 6;
   const SLOTS = [
     { key: "fn_left", label: "Fn Left", fnEligible: false },
     { key: "fn_right", label: "Fn Right", fnEligible: false },
@@ -583,6 +719,14 @@
     { key: "r2", label: "R2 (Digital)", fnEligible: true },
     { key: "l3", label: "L3 (Left Stick)", fnEligible: true },
     { key: "r3", label: "R3 (Right Stick)", fnEligible: true },
+    { key: "ls_up", label: "Left Stick Up", fnEligible: true },
+    { key: "ls_down", label: "Left Stick Down", fnEligible: true },
+    { key: "ls_left", label: "Left Stick Left", fnEligible: true },
+    { key: "ls_right", label: "Left Stick Right", fnEligible: true },
+    { key: "rs_up", label: "Right Stick Up", fnEligible: true },
+    { key: "rs_down", label: "Right Stick Down", fnEligible: true },
+    { key: "rs_left", label: "Right Stick Left", fnEligible: true },
+    { key: "rs_right", label: "Right Stick Right", fnEligible: true },
     { key: "tp_click_tl", label: "TP Click Top-Left", fnEligible: true },
     { key: "tp_click_tr", label: "TP Click Top-Right", fnEligible: true },
     { key: "tp_click_bl", label: "TP Click Bottom-Left", fnEligible: true },
@@ -601,20 +745,42 @@
     { key: "swipe2_right", label: "2-Finger Swipe Right", fnEligible: true }
   ];
 
+  const KNOWN_MODS = [
+    { dll: "viper_remove_flight_ceiling.dll", mod: "viper-remove-flight-ceiling", title: "Aircraft Tools", actions: [["menu:viper-remove-flight-ceiling:menu", "Open Aircraft Tools Menu"]] },
+    { dll: "viper_manual_transmission.dll", mod: "viper-manual-transmission", title: "Manual Transmission", actions: [["menu:viper-manual-transmission:menu", "Open Manual Transmission Menu"], ["PageUp", "Shift Up (Default PageUp)"], ["PageDown", "Shift Down (Default PageDown)"], ["End", "Toggle Manual/Auto (Default End)"]] },
+    { dll: "viper_dualsense_options.dll", mod: "viper-dualsense-options", title: "DualSense Options", actions: [["menu:viper-dualsense-options:menu", "Open DualSense Options Menu"]] },
+    { dll: "viper_appearance_menu.dll", mod: "viper-appearance-menu", title: "Appearance Menu", actions: [["menu:viper-appearance-menu:menu", "Open Appearance Menu"]] },
+    { dll: "viper_outfit_lock.dll", mod: "viper-outfit-lock", title: "Outfit Tools", actions: [["menu:viper-outfit-lock:menu", "Open Outfit Tools Menu"]] },
+    { dll: "viper_model_replacement.dll", mod: "viper-model-replacement", title: "Model Replacement", actions: [["menu:viper-model-replacement:menu", "Open Model Replacement Menu"]] },
+    { dll: "viper_crime_syndicate.dll", mod: "viper-crime-syndicate", title: "Crime Syndicate", actions: [["menu:viper-crime-syndicate:menu", "Open Crime Syndicate Menu"]] },
+    { dll: "viper_leonida_first_response.dll", mod: "viper-leonida-first-response", title: "Leonida First Response", actions: [["menu:viper-leonida-first-response:menu", "Open LFR Menu"]] },
+    { dll: "viper_better_snapmatic.dll", mod: "viper-better-snapmatic", title: "Better Snapmatic", actions: [["menu:viper-better-snapmatic:menu", "Open Snapmatic Menu"]] },
+    { dll: "viper_safehouses.dll", mod: "viper-safehouses", title: "Safehouses", actions: [["menu:viper-safehouses:menu", "Open Safehouses Menu"]] },
+    { dll: "viper_universal_wheel.dll", mod: "viper-universal-wheel", title: "Universal Wheel & Pedals", actions: [["menu:viper-universal-wheel:menu", "Open Universal Wheel Menu"]] },
+    { dll: "viper_vr.dll", mod: "viper-vr", title: "VIper VR", actions: [["menu:viper-vr:menu", "Open VIper VR Menu"], ["Home", "Recenter VR (Home)"]] },
+    { dll: "viper_kbm.dll", mod: "viper-kbm", title: "Keyboard & Mouse Settings", actions: [["menu:viper-kbm:menu", "Open K&M Settings Menu"]] },
+    { dll: "viper_weather_fix.dll", mod: "viper-weather-fix", title: "Weather & Time", actions: [["menu:viper-weather-fix:menu", "Open Weather Menu"]] },
+    { dll: "viper_couch_coop.dll", mod: "viper-couch-coop", title: "Couch Co-op", actions: [["menu:viper-couch-coop:menu", "Open Couch Co-op Menu"]] },
+    { dll: "viper_mission_selector.dll", mod: "viper-mission-selector", title: "Mission Selector", actions: [["menu:viper-mission-selector:menu", "Open Mission Selector"]] },
+    { dll: "viper_local_music_player.dll", mod: "viper-local-music-player", title: "Local Music Player", actions: [["menu:viper-local-music-player:menu", "Open Music Player Menu"]] },
+    { dll: "viper_fight_club.dll", mod: "viper-fight-club", title: "Fight Club", actions: [["menu:viper-fight-club:menu", "Open Fight Club Menu"]] },
+    { dll: "viper_prison_life.dll", mod: "viper-prison-life", title: "Prison Life", actions: [["menu:viper-prison-life:menu", "Open Prison Life Menu"]] }
+  ];
+
   const QUICK_CHIPS = [
-    ["PageUp", "PageUp (Shift +)"],
-    ["PageDown", "PageDown (Shift -)"],
-    ["End", "End (MT Mode)"],
-    ["Home", "Home (VR Recenter)"],
-    ["F4", "F4 (Trainer)"],
-    ["F9", "F9"],
-    ["F10", "F10"],
-    ["F11", "F11"],
-    ["F12", "F12"],
-    ["Minus", "Minus"],
-    ["menu:viper-remove-flight-ceiling:menu", "Menu: Aircraft Tools"],
-    ["menu:viper-manual-transmission:menu", "Menu: Manual Trans."],
-    ["menu:viper-dualsense-options:menu", "Menu: DualSense Opt."]
+    ["mouse:up", "Mouse \u2191", true],
+    ["mouse:down", "Mouse \u2193", true],
+    ["mouse:left", "Mouse \u2190", true],
+    ["mouse:right", "Mouse \u2192", true],
+    ["PageUp", "PageUp (Shift +)", false],
+    ["PageDown", "PageDown (Shift -)", false],
+    ["End", "End (MT Mode)", false],
+    ["Home", "Home", false],
+    ["F4", "F4 (Trainer)", false],
+    ["F9", "F9", false],
+    ["F10", "F10", false],
+    ["F11", "F11", false],
+    ["F12", "F12", false]
   ];
 
   const DEFAULTS = {
@@ -623,18 +789,29 @@
     tap_max_ms: 320,
     tap_mode: 0,
     pulse_ms: 65,
+    min_hold_ms: 55,
     fn_layer_mode: 0,
     pause_in_menus: true,
     override_tp_click: 1,
-    suppress_regular_btns: false
+    suppress_regular_btns: false,
+    ls_mode: 0,
+    rs_mode: 0,
+    ls_deadzone: 14,
+    rs_deadzone: 14,
+    ls_mouse_sens: 18,
+    rs_mouse_sens: 18,
+    mouse_btn_speed: 14,
+    active_preset: 0,
+    preset_count: 3
   };
 
   let parsedDoc = { mod: {} };
-  let activeLayer = "base"; // "base" | "fn"
-  let tpView = "click";     // "click" | "tap"
+  let activeLayer = "base";
+  let tpView = "click";
   let selectedSlot = "paddle_left";
   let capturing = false;
   let saveTimer = null;
+  let detectedGroups = [];
 
   const $ = (id) => document.getElementById(id);
 
@@ -651,10 +828,85 @@
   function setVal(slotKey, layer, val) {
     const m = parsedDoc.mod || (parsedDoc.mod = {});
     m[tomlKey(slotKey, layer)] = String(val || "").trim();
+    syncActivePresetSlot();
+  }
+
+  function encodeCurrentPresetData() {
+    const m = parsedDoc.mod || {};
+    const parts = [];
+    const lsm = Number(m.ls_mode || 0);
+    const rsm = Number(m.rs_mode || 0);
+    if (lsm) parts.push("ls=" + lsm);
+    if (rsm) parts.push("rs=" + rsm);
+    SLOTS.forEach((s) => {
+      const bv = getVal(s.key, "base");
+      if (bv) parts.push(s.key + "=" + bv);
+      if (s.fnEligible) {
+        const fv = getVal(s.key, "fn");
+        if (fv) parts.push("fn:" + s.key + "=" + fv);
+      }
+    });
+    return parts.join(";");
+  }
+
+  function applyPresetDataToCurrent(dataStr) {
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    m.ls_mode = 0;
+    m.rs_mode = 0;
+    SLOTS.forEach((s) => {
+      m["bind_" + s.key] = "";
+      if (s.fnEligible) m["fn_" + s.key] = "";
+    });
+    String(dataStr || "").split(";").forEach((tok) => {
+      const t = tok.trim();
+      if (!t) return;
+      const eq = t.indexOf("=");
+      if (eq <= 0) return;
+      const k = t.slice(0, eq).trim();
+      const v = t.slice(eq + 1).trim();
+      if (k === "ls") m.ls_mode = Number(v) || 0;
+      else if (k === "rs") m.rs_mode = Number(v) || 0;
+      else if (k.startsWith("fn:")) m["fn_" + k.slice(3)] = v;
+      else m["bind_" + k] = v;
+    });
+  }
+
+  function activePresetIdx() {
+    const m = parsedDoc.mod || {};
+    return Math.max(0, Math.min(MAX_PRESETS - 1, Number(m.active_preset || 0)));
+  }
+
+  function presetName(idx) {
+    const m = parsedDoc.mod || {};
+    const v = m["preset_" + (idx + 1) + "_name"];
+    return (typeof v === "string" && v.trim()) ? v.trim() : ("Preset " + (idx + 1));
+  }
+
+  function syncActivePresetSlot() {
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    const idx = activePresetIdx();
+    const n = idx + 1;
+    if (!m["preset_" + n + "_name"]) m["preset_" + n + "_name"] = "Preset " + n;
+    m["preset_" + n + "_data"] = encodeCurrentPresetData();
+  }
+
+  function switchPreset(newIdx) {
+    syncActivePresetSlot();
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    m.active_preset = Math.max(0, Math.min(MAX_PRESETS - 1, newIdx));
+    const n = m.active_preset + 1;
+    applyPresetDataToCurrent(m["preset_" + n + "_data"] || "");
+    syncUiFromDoc();
+    scheduleSave();
   }
 
   function shortDisplay(v) {
     if (!v) return "None";
+    const low = v.toLowerCase();
+    if (low === "mouse:up") return "Mouse \u2191";
+    if (low === "mouse:down") return "Mouse \u2193";
+    if (low === "mouse:left") return "Mouse \u2190";
+    if (low === "mouse:right") return "Mouse \u2192";
     if (v.startsWith("menu:")) {
       const mod = v.slice(5).split(":")[0].replace(/^viper-/, "");
       return "Menu: " + mod;
@@ -673,6 +925,7 @@
   }
 
   function scheduleSave() {
+    syncActivePresetSlot();
     setBadge("Saving...", false);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
@@ -691,13 +944,41 @@
     $("p_swipe_threshold_px").textContent = $("swipe_threshold_px").value + " px";
     $("p_tap_max_ms").textContent = $("tap_max_ms").value + " ms";
     $("p_pulse_ms").textContent = $("pulse_ms").value + " ms";
+    $("p_min_hold_ms").textContent = $("min_hold_ms").value + " ms";
+    $("p_mouse_btn_speed").textContent = $("mouse_btn_speed").value;
+    $("p_ls_deadzone").textContent = $("ls_deadzone").value + "%";
+    $("p_rs_deadzone").textContent = $("rs_deadzone").value + "%";
+    $("p_ls_mouse_sens").textContent = $("ls_mouse_sens").value;
+    $("p_rs_mouse_sens").textContent = $("rs_mouse_sens").value;
+  }
+
+  function renderPresetBar() {
+    const idx = activePresetIdx();
+    const count = Math.max(1, Math.min(MAX_PRESETS, Number((parsedDoc.mod || {}).preset_count || DEFAULTS.preset_count)));
+    const host = $("presetPills");
+    host.innerHTML = "";
+    for (let i = 0; i < MAX_PRESETS; i++) {
+      const b = document.createElement("button");
+      b.className = "preset-pill" + (i === idx ? " active" : "") + (i >= count ? " inactive-cycle" : "");
+      b.textContent = (i + 1) + ". " + presetName(i);
+      b.title = "Switch to Preset " + (i + 1) + (i >= count ? " (outside Fn cycle count)" : "");
+      b.addEventListener("click", () => switchPreset(i));
+      host.appendChild(b);
+    }
+    $("presetNameInput").value = presetName(idx);
   }
 
   function renderDiagram() {
+    renderPresetBar();
     $("layerBase").classList.toggle("active", activeLayer === "base");
     $("layerFn").classList.toggle("active", activeLayer === "fn");
     $("tpModeClick").classList.toggle("active", tpView === "click");
     $("tpModeTap").classList.toggle("active", tpView === "tap");
+
+    const lsm = Number((parsedDoc.mod || {}).ls_mode || 0);
+    const rsm = Number((parsedDoc.mod || {}).rs_mode || 0);
+    $("ls4wayGrid").classList.toggle("dimmed", lsm !== 2);
+    $("rs4wayGrid").classList.toggle("dimmed", rsm !== 2);
 
     const qPrefix = tpView === "click" ? "tp_click_" : "tp_tap_";
     const qTitle = tpView === "click" ? "Click " : "Tap ";
@@ -717,15 +998,7 @@
       btn.classList.toggle("selected-slot", selectedSlot === slot);
     });
 
-    const directSlots = [
-      "swipe_up", "swipe_down", "swipe_left", "swipe_right",
-      "swipe2_up", "swipe2_down", "swipe2_left", "swipe2_right",
-      "paddle_left", "paddle_right", "fn_left", "fn_right",
-      "ps", "mute", "create", "options",
-      "dpad_up", "dpad_down", "dpad_left", "dpad_right",
-      "cross", "circle", "square", "triangle",
-      "l1", "r1", "l2", "r2", "l3", "r3"
-    ];
+    const directSlots = SLOTS.map((s) => s.key).filter((k) => !k.startsWith("tp_click_") && !k.startsWith("tp_tap_"));
     directSlots.forEach((slot) => {
       const layerFor = (slot === "fn_left" || slot === "fn_right") ? "base" : activeLayer;
       const v = getVal(slot, layerFor);
@@ -738,16 +1011,14 @@
       }
     });
 
-    // Dim Fn buttons visually when viewing Fn Shift Layer
     $("btnFnLeft").style.opacity = activeLayer === "fn" ? "0.55" : "1";
     $("btnFnRight").style.opacity = activeLayer === "fn" ? "0.55" : "1";
 
     const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
     const effLayer = info.fnEligible ? activeLayer : "base";
-    $("edTitle").textContent = "Selected: " + info.label + " (" + (effLayer === "fn" ? "Fn Shift Layer" : "Base Layer") + ")";
+    $("edTitle").textContent = "Selected: " + info.label + " (" + (effLayer === "fn" ? "Fn Shift Layer" : "Base Layer") + " \u00b7 " + presetName(activePresetIdx()) + ")";
     $("edInput").value = getVal(info.key, effLayer);
 
-    // Overview table + bound count
     let totalBound = 0;
     const table = $("allBindTable");
     table.innerHTML = "";
@@ -768,20 +1039,29 @@
       });
       table.appendChild(row);
     });
-    $("countSummary").textContent = totalBound + " binding" + (totalBound === 1 ? "" : "s") + " active";
+    $("countSummary").textContent = totalBound + " binding" + (totalBound === 1 ? "" : "s") + " in " + presetName(activePresetIdx());
   }
 
   function syncUiFromDoc() {
     const m = parsedDoc.mod || {};
     $("enabled").checked = m.enabled !== undefined ? !!m.enabled : DEFAULTS.enabled;
     $("fn_layer_mode").value = String(m.fn_layer_mode !== undefined ? Number(m.fn_layer_mode) : DEFAULTS.fn_layer_mode);
+    $("preset_count").value = String(m.preset_count !== undefined ? Number(m.preset_count) : DEFAULTS.preset_count);
     $("tap_mode").value = String(m.tap_mode !== undefined ? Number(m.tap_mode) : DEFAULTS.tap_mode);
     $("swipe_threshold_px").value = String(m.swipe_threshold_px !== undefined ? Number(m.swipe_threshold_px) : DEFAULTS.swipe_threshold_px);
     $("tap_max_ms").value = String(m.tap_max_ms !== undefined ? Number(m.tap_max_ms) : DEFAULTS.tap_max_ms);
     $("pulse_ms").value = String(m.pulse_ms !== undefined ? Number(m.pulse_ms) : DEFAULTS.pulse_ms);
+    $("min_hold_ms").value = String(m.min_hold_ms !== undefined ? Number(m.min_hold_ms) : DEFAULTS.min_hold_ms);
     $("pause_in_menus").checked = m.pause_in_menus !== undefined ? !!m.pause_in_menus : DEFAULTS.pause_in_menus;
     $("override_tp_click").value = String(m.override_tp_click !== undefined ? Number(m.override_tp_click) : DEFAULTS.override_tp_click);
     $("suppress_regular_btns").checked = m.suppress_regular_btns !== undefined ? !!m.suppress_regular_btns : DEFAULTS.suppress_regular_btns;
+    $("ls_mode").value = String(m.ls_mode !== undefined ? Number(m.ls_mode) : DEFAULTS.ls_mode);
+    $("rs_mode").value = String(m.rs_mode !== undefined ? Number(m.rs_mode) : DEFAULTS.rs_mode);
+    $("ls_deadzone").value = String(m.ls_deadzone !== undefined ? Number(m.ls_deadzone) : DEFAULTS.ls_deadzone);
+    $("rs_deadzone").value = String(m.rs_deadzone !== undefined ? Number(m.rs_deadzone) : DEFAULTS.rs_deadzone);
+    $("ls_mouse_sens").value = String(m.ls_mouse_sens !== undefined ? Number(m.ls_mouse_sens) : DEFAULTS.ls_mouse_sens);
+    $("rs_mouse_sens").value = String(m.rs_mouse_sens !== undefined ? Number(m.rs_mouse_sens) : DEFAULTS.rs_mouse_sens);
+    $("mouse_btn_speed").value = String(m.mouse_btn_speed !== undefined ? Number(m.mouse_btn_speed) : DEFAULTS.mouse_btn_speed);
     updatePills();
     renderDiagram();
   }
@@ -790,15 +1070,197 @@
     const m = parsedDoc.mod || (parsedDoc.mod = {});
     m.enabled = $("enabled").checked;
     m.fn_layer_mode = Number($("fn_layer_mode").value);
+    m.preset_count = Number($("preset_count").value);
     m.tap_mode = Number($("tap_mode").value);
     m.swipe_threshold_px = Number($("swipe_threshold_px").value);
     m.tap_max_ms = Number($("tap_max_ms").value);
     m.pulse_ms = Number($("pulse_ms").value);
+    m.min_hold_ms = Number($("min_hold_ms").value);
     m.pause_in_menus = $("pause_in_menus").checked;
     m.override_tp_click = Number($("override_tp_click").value);
     m.suppress_regular_btns = $("suppress_regular_btns").checked;
+    m.ls_mode = Number($("ls_mode").value);
+    m.rs_mode = Number($("rs_mode").value);
+    m.ls_deadzone = Number($("ls_deadzone").value);
+    m.rs_deadzone = Number($("rs_deadzone").value);
+    m.ls_mouse_sens = Number($("ls_mouse_sens").value);
+    m.rs_mouse_sens = Number($("rs_mouse_sens").value);
+    m.mouse_btn_speed = Number($("mouse_btn_speed").value);
     updatePills();
+    renderDiagram();
     scheduleSave();
+  }
+
+  // --- Full Installed Mod Action Discovery (mods/*.dll + mods/*.toml + live VIper bus store.txt) ---
+  function bytesToUtf8(u8) {
+    if (!u8) return "";
+    if (typeof u8 === "string") return u8;
+    try { return new TextDecoder("utf-8").decode(u8); } catch (_) { return ""; }
+  }
+
+  function prettyModTitle(stem) {
+    return String(stem || "")
+      .replace(/^viper[-_]/, "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function parseTomlKeyActions(tomlText) {
+    const out = [];
+    let sec = "";
+    String(tomlText || "").split(/\r?\n/).forEach((raw) => {
+      const line = raw.replace(/#.*$/, "").trim();
+      if (!line) return;
+      const sm = line.match(/^\[([^\]]+)\]$/);
+      if (sm) { sec = sm[1].trim().toLowerCase(); return; }
+      const kv = line.match(/^([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"/);
+      if (!kv) return;
+      const k = kv[1], v = kv[2].trim();
+      if (!v) return;
+      if (sec === "keys" || sec === "actions" || sec === "hotkeys" || /_key$|hotkey/.test(k)) {
+        out.push({ keyName: k, binding: v });
+      }
+    });
+    return out;
+  }
+
+  function renderActionDropdown() {
+    const sel = $("actionDropdown");
+    const q = ($("actionFilter").value || "").trim().toLowerCase();
+    sel.innerHTML = "";
+    const def = document.createElement("option");
+    def.value = "";
+    def.textContent = "-- Pick Any Detected Mod Action or Mouse Direction --";
+    sel.appendChild(def);
+
+    detectedGroups.forEach((grp) => {
+      const items = grp.items.filter((it) =>
+        !q || it.label.toLowerCase().includes(q) || it.value.toLowerCase().includes(q) || grp.label.toLowerCase().includes(q)
+      );
+      if (!items.length) return;
+      const og = document.createElement("optgroup");
+      og.label = grp.label;
+      items.forEach((it) => {
+        const opt = document.createElement("option");
+        opt.value = it.value;
+        opt.textContent = it.label;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+  }
+
+  async function scanInstalledModActions() {
+    const groups = [];
+    const seenValues = new Set();
+    const pushItem = (arr, value, label) => {
+      const key = value + "|" + label;
+      if (seenValues.has(key)) return;
+      seenValues.add(key);
+      arr.push({ value, label });
+    };
+
+    // 1. Mouse Directions (always available)
+    groups.push({
+      label: "Mouse Movement Directions (Continuous While Held)",
+      items: [
+        { value: "mouse:up", label: "Mouse Up (mouse:up)" },
+        { value: "mouse:down", label: "Mouse Down (mouse:down)" },
+        { value: "mouse:left", label: "Mouse Left (mouse:left)" },
+        { value: "mouse:right", label: "Mouse Right (mouse:right)" }
+      ]
+    });
+
+    const installedDlls = new Set();
+    const tomlFiles = [];
+    let liveBusCount = 0;
+
+    if (window.viperMod && window.viperMod.listFiles) {
+      try {
+        const files = await window.viperMod.listFiles("");
+        if (Array.isArray(files)) {
+          files.forEach((f) => {
+            const name = typeof f === "string" ? f : (f && f.name ? String(f.name) : "");
+            const low = name.toLowerCase();
+            if (low.endsWith(".dll")) installedDlls.add(low);
+            if (low.endsWith(".toml") && low !== "viper_dualsense_edge_mapper.toml") tomlFiles.push(name);
+          });
+        }
+      } catch (_) {}
+    }
+
+    // 2. Live VIper Bus discovered menus, exports & commands (written by the mod on startup)
+    if (window.viperMod && window.viperMod.readFile) {
+      try {
+        const raw = bytesToUtf8(await window.viperMod.readFile("viper-dualsense-edge-mapper/store.txt"));
+        const mLine = raw.split(/\r?\n/).find((l) => l.startsWith("dsedge.discovered_bus\t"));
+        if (mLine) {
+          const payload = mLine.slice("dsedge.discovered_bus\t".length).trim();
+          const byMod = {};
+          payload.split(";;").forEach((entry) => {
+            const parts = entry.split("|");
+            if (parts.length < 3) return;
+            const kind = parts[0], modName = parts[1], actName = parts[2], help = (parts[3] || "").trim();
+            const val = kind === "menu" ? ("menu:" + modName + ":" + actName) : ("export:" + modName + ":" + actName);
+            const lbl = (kind === "menu" ? "Menu: " : "Action: ") + (help || actName) + " (" + val + ")";
+            if (!byMod[modName]) byMod[modName] = [];
+            pushItem(byMod[modName], val, lbl);
+            liveBusCount++;
+          });
+          Object.keys(byMod).sort().forEach((modName) => {
+            groups.push({ label: prettyModTitle(modName) + " [Live VIper Bus]", items: byMod[modName] });
+          });
+        }
+      } catch (_) {}
+
+      // 3. Scan every installed mod's .toml file in mods/ for configured [keys] & [actions]
+      for (const tf of tomlFiles.slice(0, 40)) {
+        try {
+          const txt = bytesToUtf8(await window.viperMod.readFile(tf));
+          const stem = tf.replace(/\.toml$/i, "");
+          const modBusName = stem.replace(/_/g, "-");
+          const items = [];
+          pushItem(items, "menu:" + modBusName + ":menu", "Open Menu (" + prettyModTitle(stem) + ")");
+          parseTomlKeyActions(txt).forEach((ka) => {
+            pushItem(items, ka.binding, ka.keyName + " -> Key " + ka.binding);
+          });
+          if (items.length) {
+            groups.push({ label: prettyModTitle(stem) + " [Installed .toml]", items });
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 4. Detected installed DLLs without .toml yet + known store mod catalog
+    const installedKnown = [];
+    const otherKnown = [];
+    KNOWN_MODS.forEach((km) => {
+      const isInst = installedDlls.has(km.dll.toLowerCase());
+      const arr = isInst ? installedKnown : otherKnown;
+      km.actions.forEach(([val, lbl]) => {
+        pushItem(arr, val, km.title + ": " + lbl);
+      });
+    });
+    // Also add any custom installed DLLs not in KNOWN_MODS
+    installedDlls.forEach((dll) => {
+      if (dll === "viper_dualsense_edge_mapper.dll") return;
+      const stem = dll.replace(/\.dll$/i, "");
+      const modBus = stem.replace(/_/g, "-");
+      pushItem(installedKnown, "menu:" + modBus + ":menu", prettyModTitle(stem) + ": Open Menu");
+    });
+
+    if (installedKnown.length) {
+      groups.push({ label: "Installed VIper Mods (Detected DLLs)", items: installedKnown });
+    }
+    if (otherKnown.length) {
+      groups.push({ label: "VIper Store Mod Catalog", items: otherKnown });
+    }
+
+    detectedGroups = groups;
+    renderActionDropdown();
+    const totalActs = groups.reduce((s, g) => s + g.items.length, 0);
+    $("modDetectSummary").textContent =
+      "Detected " + installedDlls.size + " installed DLL(s), " + liveBusCount + " live bus action(s) (" + totalActs + " total mappable actions).";
   }
 
   function keyEventToName(ev) {
@@ -821,9 +1283,9 @@
 
   // Build quick chips
   const chipHost = $("quickChips");
-  QUICK_CHIPS.forEach(([val, lbl]) => {
+  QUICK_CHIPS.forEach(([val, lbl, isMouse]) => {
     const b = document.createElement("button");
-    b.className = "chip";
+    b.className = "chip" + (isMouse ? " mouse-chip" : "");
     b.textContent = lbl;
     b.addEventListener("click", () => {
       const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
@@ -841,6 +1303,23 @@
       const card = $(btn.getAttribute("data-toggle"));
       if (card) card.classList.toggle("collapsed");
     });
+  });
+
+  // Wire preset name & copy
+  $("presetNameInput").addEventListener("input", () => {
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    const n = activePresetIdx() + 1;
+    m["preset_" + n + "_name"] = $("presetNameInput").value.trim() || ("Preset " + n);
+    renderPresetBar();
+    scheduleSave();
+  });
+  $("btnCopyPreset").addEventListener("click", () => {
+    syncActivePresetSlot();
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    const cur = activePresetIdx();
+    const next = (cur + 1) % MAX_PRESETS;
+    m["preset_" + (next + 1) + "_data"] = m["preset_" + (cur + 1) + "_data"] || "";
+    switchPreset(next);
   });
 
   // Wire layer & touchpad mode tabs
@@ -867,6 +1346,20 @@
       renderDiagram();
     });
   });
+
+  // Wire action dropdown & filter
+  $("actionFilter").addEventListener("input", renderActionDropdown);
+  $("actionDropdown").addEventListener("change", () => {
+    const val = $("actionDropdown").value;
+    if (!val) return;
+    const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
+    const effLayer = info.fnEligible ? activeLayer : "base";
+    setVal(info.key, effLayer, val);
+    $("actionDropdown").value = "";
+    renderDiagram();
+    scheduleSave();
+  });
+  $("btnRefreshMods").addEventListener("click", scanInstalledModActions);
 
   // Editor input & capture
   $("edInput").addEventListener("input", () => {
@@ -916,7 +1409,7 @@
     scheduleSave();
   }, true);
 
-  // Presets
+  // Quick Fill Presets
   $("presetRacing").addEventListener("click", () => {
     setVal("paddle_left", "base", "PageDown");
     setVal("paddle_right", "base", "PageUp");
@@ -926,7 +1419,6 @@
     scheduleSave();
   });
   $("presetFlight").addEventListener("click", () => {
-    (parsedDoc.mod || (parsedDoc.mod = {})).fn_layer_mode = 1;
     setVal("paddle_left", "base", "F9");
     setVal("paddle_right", "base", "F10");
     setVal("tp_click_tl", "base", "menu:viper-remove-flight-ceiling:menu");
@@ -936,16 +1428,25 @@
     scheduleSave();
   });
   $("presetClear").addEventListener("click", () => {
+    const m = parsedDoc.mod || (parsedDoc.mod = {});
+    m.ls_mode = 0;
+    m.rs_mode = 0;
     SLOTS.forEach((s) => {
-      setVal(s.key, "base", "");
-      if (s.fnEligible) setVal(s.key, "fn", "");
+      m["bind_" + s.key] = "";
+      if (s.fnEligible) m["fn_" + s.key] = "";
     });
-    renderDiagram();
+    syncActivePresetSlot();
+    syncUiFromDoc();
     scheduleSave();
   });
 
   // Wire settings inputs
-  ["enabled", "fn_layer_mode", "tap_mode", "swipe_threshold_px", "tap_max_ms", "pulse_ms", "pause_in_menus", "override_tp_click", "suppress_regular_btns"].forEach((id) => {
+  [
+    "enabled", "fn_layer_mode", "preset_count", "tap_mode", "swipe_threshold_px",
+    "tap_max_ms", "pulse_ms", "min_hold_ms", "pause_in_menus", "override_tp_click",
+    "suppress_regular_btns", "ls_mode", "rs_mode", "ls_deadzone", "rs_deadzone",
+    "ls_mouse_sens", "rs_mouse_sens", "mouse_btn_speed"
+  ].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.addEventListener("input", collectSettings);
@@ -971,6 +1472,7 @@
       }
     } catch (_) {}
     syncUiFromDoc();
+    scanInstalledModActions();
   }
   init();
 })();

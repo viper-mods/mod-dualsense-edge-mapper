@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.3
+
+- **Zero-Leak Synchronous Per-Frame Touchpad Click Override:**
+  - Replaced async 125 Hz control suppression with a synchronous per-frame game-thread hook on `CControlMgr::Update()` (`0x0053_89E0` via both call sites `0x0053_89D4` and `0x0223_47E9`), re-applying native camera control suppression (`INPUT_NEXT_CAMERA`, `PREV_CAMERA`, `SWITCH_CAMERA`, `CINEMATIC_CAM`, `SCRIPT_SELECT`) immediately after every single frame's control update with a 200 ms release grace tail — zero Change View frames slip through.
+- **250 Hz Zero-Drop Button & Shift Capture:**
+  - Moved gesture detection and key/mouse dispatch directly onto the 250 Hz (4 ms) HID worker thread, processing every queued HID report in chronological order (no dropped intermediate packets).
+  - Added a configurable **Minimum Key Hold** floor (`min_hold_ms`, default `55 ms`) plus an `18 ms` rapid-repress release gap queue so quick sequential paddle taps (e.g. Manual Transmission upshifts/downshifts) are never shorter than a game frame and never get swallowed.
+- **Analog Stick Remapping & Mouse-Direction Buttons:**
+  - Added independent **Left Stick** and **Right Stick** remapping modes: `Native (Off)`, `Mouse Look/Move` (radial deadzone, smooth curve, sub-pixel accumulation, native stick suppression while active), and `4-Way Digital` (adds 8 new mappable slots: `LS Up/Down/Left/Right` & `RS Up/Down/Left/Right`, 90 total slots including Fn layer).
+  - Any button, paddle, touchpad quadrant, or stick direction can now bind to continuous **Mouse Move** (`mouse:up`, `mouse:down`, `mouse:left`, `mouse:right`) with configurable speed (`mouse_btn_speed`).
+- **Saveable Named Presets (up to 6) + Fn Preset Cycling:**
+  - Save, rename, load, and switch up to **6 named presets** right in the Launcher UI and in-game **Presets & Fn Mode** menu.
+  - Added **Fn Button Mode** options to cycle active presets (`Cycle Presets (Both Fn)`, `Cycle Presets (Fn Left)`, `Cycle Presets (Fn Right)`) with an instant in-game HUD toast showing the newly selected preset (`DualSense Edge: Preset 2/3 - Driving`), alongside the existing Fn Shift Layer modes.
+- **All Detected Mod Actions Dropdown in Launcher UI:**
+  - The Launcher UI now automatically scans all installed VIper mods (`mods/*.dll`, `mods/*.toml`, and live VIper bus registrations persisted in `store.txt`) to populate a searchable, categorized dropdown of every mappable action across installed mods plus Mouse Directions.
+
 ## v0.1.2
 
 - **Native Touchpad Click Override (`Override Native Touchpad Click`, ON by default when bound):**

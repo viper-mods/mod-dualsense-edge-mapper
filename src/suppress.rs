@@ -6,13 +6,15 @@
 //! has **zero hook conflicts** with Aircraft Tools, Universal Wheel, Manual Transmission, or
 //! any other VIper mod, and leaves zero gaps between 60/120 FPS frames.
 
+#![cfg_attr(not(all(target_os = "windows", target_arch = "x86_64")), allow(dead_code))]
+
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use viper::controls::Control;
 
 use crate::config::{Config, OverrideTouchpadMode};
 use crate::dualsense_hid::ParsedReport;
-use crate::gesture::{InputId, Quadrant};
+use crate::gesture::{InputId, Quadrant, StickMode};
 
 /// Verified GTA VI `ACTION_HASH_TABLE` (`RVA 0x0619_1240`) control hashes for Touchpad Click /
 /// View button camera switching.
@@ -42,6 +44,20 @@ pub const BIT_L3: u32 = 1 << 13;
 pub const BIT_R3: u32 = 1 << 14;
 pub const BIT_CREATE: u32 = 1 << 15;
 pub const BIT_OPTIONS: u32 = 1 << 16;
+pub const BIT_LS: u32 = 1 << 17;
+pub const BIT_RS: u32 = 1 << 18;
+
+const LS_CONTROLS: &[Control] = &[
+    Control::named("INPUT_MOVE_LR"),
+    Control::named("INPUT_MOVE_UD"),
+    Control::named("INPUT_VEH_MOVE_LR"),
+    Control::named("INPUT_VEH_MOVE_UD"),
+];
+
+const RS_CONTROLS: &[Control] = &[
+    Control::named("INPUT_LOOK_LR"),
+    Control::named("INPUT_LOOK_UD"),
+];
 
 /// Verified regular DualSense button -> GTA VI control action mappings (all hashes verified in
 /// `game_scarlett_master.exe` `ACTION_HASH_TABLE` at `RVA 0x0619_1240`).
@@ -191,11 +207,148 @@ const REGULAR_SUPPRESS_TABLE: &[(u32, InputId, &[Control])] = &[
 /// Grace period (ms) to keep `INPUT_NEXT_CAMERA` suppressed in `SmartTouch` mode after a bound
 /// touchpad quadrant touch or click releases so GTA VI never sees a release-edge camera change.
 const SMART_TOUCH_GRACE_MS: u64 = 450;
+/// Release tail (ms) after physical Touchpad Click releases so release-edge Change View never leaks.
+const TP_CLICK_TAIL_MS: u64 = 200;
 
 static GAME_READY: AtomicBool = AtomicBool::new(false);
 static ACTIVE_MASK: AtomicU32 = AtomicU32::new(0);
 static SMART_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 static SUPPRESS_CALLS: AtomicU32 = AtomicU32::new(0);
+static FRAME_HOOK_CALLS: AtomicU32 = AtomicU32::new(0);
+
+#[allow(dead_code)]
+pub fn frame_hook_calls() -> u32 {
+    FRAME_HOOK_CALLS.load(Ordering::Relaxed)
+}
+
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+mod frame_hook {
+    use super::*;
+    use core::ffi::c_void;
+    use core::sync::atomic::{AtomicU8, AtomicUsize};
+    use viper::hooks::{self, CallSite, HookStatus};
+
+    /// `CControlMgr::Update()` (`0x0053_89E0`) called once per game frame from two exact `call rel32` sites:
+    /// - `0x0053_89D4`: `e8 07 00 00 00`
+    /// - `0x0223_47E9`: `e8 f2 41 30 fe`
+    const CTRL_MGR_UPDATE_RVA: u32 = 0x0053_89E0;
+    const CALL_SITE_A_RVA: u32 = 0x0053_89D4;
+    const CALL_SITE_B_RVA: u32 = 0x0223_47E9;
+    const STOCK_CALL_A: [u8; 5] = [0xE8, 0x07, 0x00, 0x00, 0x00];
+    const STOCK_CALL_B: [u8; 5] = [0xE8, 0xF2, 0x41, 0x30, 0xFE];
+
+    static HOOK_STATE: AtomicU8 = AtomicU8::new(0); // 0=none, 1=installed by us, 2=already/failed
+    static ORIG_FN: AtomicUsize = AtomicUsize::new(0);
+    static PATCHED_CALL_A: AtomicU64 = AtomicU64::new(0);
+    static PATCHED_CALL_B: AtomicU64 = AtomicU64::new(0);
+
+    #[inline]
+    fn pack5(b: [u8; 5]) -> u64 {
+        (b[0] as u64)
+            | ((b[1] as u64) << 8)
+            | ((b[2] as u64) << 16)
+            | ((b[3] as u64) << 24)
+            | ((b[4] as u64) << 32)
+    }
+
+    #[inline]
+    fn unpack5(v: u64) -> [u8; 5] {
+        [
+            v as u8,
+            (v >> 8) as u8,
+            (v >> 16) as u8,
+            (v >> 24) as u8,
+            (v >> 32) as u8,
+        ]
+    }
+
+    unsafe fn read5(base: usize, rva: u32) -> [u8; 5] {
+        let mut out = [0u8; 5];
+        core::ptr::copy_nonoverlapping((base + rva as usize) as *const u8, out.as_mut_ptr(), 5);
+        out
+    }
+
+    unsafe extern "system" fn control_mgr_update_hook() {
+        let orig = ORIG_FN.load(Ordering::Acquire);
+        if orig != 0 {
+            let f: unsafe extern "system" fn() = core::mem::transmute(orig);
+            f();
+        }
+        FRAME_HOOK_CALLS.fetch_add(1, Ordering::Relaxed);
+        apply_now();
+    }
+
+    pub fn install() {
+        if HOOK_STATE.load(Ordering::Acquire) != 0 {
+            return;
+        }
+        let base = hooks::game_base();
+        let size = hooks::game_size();
+        if base == 0 {
+            return;
+        }
+        ORIG_FN.store(base + CTRL_MGR_UPDATE_RVA as usize, Ordering::Release);
+        let calls = [
+            CallSite {
+                call_rva: CALL_SITE_A_RVA,
+                original_rva: CTRL_MGR_UPDATE_RVA,
+                replacement: control_mgr_update_hook as *const c_void,
+            },
+            CallSite {
+                call_rva: CALL_SITE_B_RVA,
+                original_rva: CTRL_MGR_UPDATE_RVA,
+                replacement: control_mgr_update_hook as *const c_void,
+            },
+        ];
+        match unsafe { hooks::redirect_with_tail_jumps(base, size, &calls, &[]) } {
+            Ok(HookStatus::Installed) => {
+                unsafe {
+                    PATCHED_CALL_A.store(pack5(read5(base, CALL_SITE_A_RVA)), Ordering::Release);
+                    PATCHED_CALL_B.store(pack5(read5(base, CALL_SITE_B_RVA)), Ordering::Release);
+                }
+                HOOK_STATE.store(1, Ordering::Release);
+                viper::log!("dualsense-edge-mapper: installed synchronous CControlMgr::Update frame hook (0-leak touchpad override)");
+            }
+            Ok(HookStatus::AlreadyPatched) => {
+                HOOK_STATE.store(2, Ordering::Release);
+                viper::log!("dualsense-edge-mapper: CControlMgr::Update already patched (using high-freq suppression fallback)");
+            }
+            Err(e) => {
+                HOOK_STATE.store(2, Ordering::Release);
+                viper::log!("dualsense-edge-mapper: CControlMgr::Update hook skipped ({e}); using high-freq suppression fallback");
+            }
+        }
+    }
+
+    pub fn uninstall() {
+        if HOOK_STATE.swap(0, Ordering::AcqRel) != 1 {
+            return;
+        }
+        let base = hooks::game_base();
+        let size = hooks::game_size();
+        if base == 0 {
+            return;
+        }
+        let pa = unpack5(PATCHED_CALL_A.load(Ordering::Acquire));
+        let pb = unpack5(PATCHED_CALL_B.load(Ordering::Acquire));
+        let _ = unsafe { hooks::patch_bytes(base, size, CALL_SITE_A_RVA, &STOCK_CALL_A, &pa, false) };
+        let _ = unsafe { hooks::patch_bytes(base, size, CALL_SITE_B_RVA, &STOCK_CALL_B, &pb, false) };
+    }
+}
+
+#[cfg(not(all(target_os = "windows", target_arch = "x86_64")))]
+mod frame_hook {
+    pub fn install() {}
+    pub fn uninstall() {}
+}
+
+pub fn install_frame_hook() {
+    frame_hook::install();
+}
+
+pub fn uninstall_frame_hook() {
+    frame_hook::uninstall();
+}
 
 pub fn set_game_ready(ready: bool) {
     if !ready {
@@ -259,6 +412,11 @@ pub fn compute_mask(
         OverrideTouchpadMode::Off => {}
         OverrideTouchpadMode::WhenBound => {
             if any_tp_click_bound(cfg) {
+                if parsed.touchpad_click {
+                    *smart_until_ms = now_ms.saturating_add(TP_CLICK_TAIL_MS);
+                }
+                mask |= BIT_TOUCHPAD_CLICK;
+            } else if now_ms < *smart_until_ms {
                 mask |= BIT_TOUCHPAD_CLICK;
             }
         }
@@ -275,11 +433,20 @@ pub fn compute_mask(
         }
     }
 
-    // Never suppress regular button navigation while any VIper menu is open.
-    if cfg.suppress_regular_btns && !menu_blocking {
-        for &(bit, id, _) in REGULAR_SUPPRESS_TABLE {
-            if !cfg.binding(id, false).is_none() {
-                mask |= bit;
+    // Suppress native stick movement/camera when the stick is remapped to Mouse or 4-Way Digital
+    // (paused while any VIper menu is open so menu navigation stays untouched).
+    if !menu_blocking {
+        if cfg.ls_mode != StickMode::Off {
+            mask |= BIT_LS;
+        }
+        if cfg.rs_mode != StickMode::Off {
+            mask |= BIT_RS;
+        }
+        if cfg.suppress_regular_btns {
+            for &(bit, id, _) in REGULAR_SUPPRESS_TABLE {
+                if !cfg.binding(id, false).is_none() {
+                    mask |= bit;
+                }
             }
         }
     }
@@ -315,7 +482,17 @@ pub fn apply_now() {
                 disable_control_raw(c);
             }
         }
-        if mask & !BIT_TOUCHPAD_CLICK != 0 {
+        if mask & BIT_LS != 0 {
+            for &c in LS_CONTROLS {
+                disable_control_raw(c);
+            }
+        }
+        if mask & BIT_RS != 0 {
+            for &c in RS_CONTROLS {
+                disable_control_raw(c);
+            }
+        }
+        if mask & !(BIT_TOUCHPAD_CLICK | BIT_LS | BIT_RS) != 0 {
             for &(bit, _, controls) in REGULAR_SUPPRESS_TABLE {
                 if mask & bit != 0 {
                     for &c in controls {
@@ -432,6 +609,13 @@ mod tests {
         );
 
         // While a VIper menu is open -> regular buttons are NOT suppressed so menu nav works
+        assert_eq!(compute_mask(&cfg, true, true, &p, 1000, &mut smart), 0);
+
+        // Stick remapping suppresses native LS/RS controls unless menu is blocking
+        cfg.suppress_regular_btns = false;
+        cfg.ls_mode = StickMode::Digital4Way;
+        cfg.rs_mode = StickMode::Mouse;
+        assert_eq!(compute_mask(&cfg, true, false, &p, 1000, &mut smart), BIT_LS | BIT_RS);
         assert_eq!(compute_mask(&cfg, true, true, &p, 1000, &mut smart), 0);
     }
 }

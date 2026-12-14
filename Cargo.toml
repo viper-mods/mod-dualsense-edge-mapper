@@ -2,7 +2,7 @@
 name = "viper-dualsense-edge-mapper"
 description = "Map DualSense Edge extra buttons (Fn Left, Fn Right, Left/Right Back Paddles) and full DualSense Touchpad quadrants, taps, and 1/2-finger swipes to GTA VI & VIper mod hotkeys while keeping 100% native DualSense haptics and adaptive triggers."
 authors = ["VIper Community", "bobinson"]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false

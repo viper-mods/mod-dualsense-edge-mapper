@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 
 use crate::dualsense_hid::{ParsedReport, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
 
-pub const INPUT_COUNT: usize = 38;
+pub const INPUT_COUNT: usize = 46;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -58,6 +58,15 @@ pub enum InputId {
     R2 = 35,
     L3 = 36,
     R3 = 37,
+    // Analog Stick 4-Way Digital directions (v0.1.3+)
+    LsUp = 38,
+    LsDown = 39,
+    LsLeft = 40,
+    LsRight = 41,
+    RsUp = 42,
+    RsDown = 43,
+    RsLeft = 44,
+    RsRight = 45,
 }
 
 impl InputId {
@@ -100,7 +109,19 @@ impl InputId {
         InputId::R2,
         InputId::L3,
         InputId::R3,
+        InputId::LsUp,
+        InputId::LsDown,
+        InputId::LsLeft,
+        InputId::LsRight,
+        InputId::RsUp,
+        InputId::RsDown,
+        InputId::RsLeft,
+        InputId::RsRight,
     ];
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|id| id.key() == k)
+    }
 
     pub fn key(self) -> &'static str {
         match self {
@@ -142,6 +163,14 @@ impl InputId {
             InputId::R2 => "r2",
             InputId::L3 => "l3",
             InputId::R3 => "r3",
+            InputId::LsUp => "ls_up",
+            InputId::LsDown => "ls_down",
+            InputId::LsLeft => "ls_left",
+            InputId::LsRight => "ls_right",
+            InputId::RsUp => "rs_up",
+            InputId::RsDown => "rs_down",
+            InputId::RsLeft => "rs_left",
+            InputId::RsRight => "rs_right",
         }
     }
 
@@ -185,6 +214,14 @@ impl InputId {
             InputId::R2 => "R2 (Digital)",
             InputId::L3 => "L3 (Left Stick)",
             InputId::R3 => "R3 (Right Stick)",
+            InputId::LsUp => "Left Stick Up",
+            InputId::LsDown => "Left Stick Down",
+            InputId::LsLeft => "Left Stick Left",
+            InputId::LsRight => "Left Stick Right",
+            InputId::RsUp => "Right Stick Up",
+            InputId::RsDown => "Right Stick Down",
+            InputId::RsLeft => "Right Stick Left",
+            InputId::RsRight => "Right Stick Right",
         }
     }
 }
@@ -269,6 +306,42 @@ impl TapMode {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum StickMode {
+    /// Leave the stick untouched for native GTA VI movement / camera.
+    #[default]
+    Off = 0,
+    /// Map analog stick movement to relative Windows mouse motion (`SendInput`).
+    Mouse = 1,
+    /// Map stick Up/Down/Left/Right deflection to 4 mappable digital slots.
+    Digital4Way = 2,
+}
+
+impl StickMode {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Mouse,
+            2 => Self::Digital4Way,
+            _ => Self::Off,
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Mouse,
+            Self::Mouse => Self::Digital4Way,
+            Self::Digital4Way => Self::Off,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off (Native)",
+            Self::Mouse => "Mouse Look/Move",
+            Self::Digital4Way => "4-Way Digital",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FnLayerMode {
     /// Fn Left and Fn Right act as regular independent buttons only.
     #[default]
@@ -279,6 +352,12 @@ pub enum FnLayerMode {
     FnRight = 2,
     /// Holding either Fn Left or Fn Right activates the Fn Shift Layer.
     Both = 3,
+    /// Fn Left = Previous Preset, Fn Right = Next Preset.
+    PresetBoth = 4,
+    /// Fn Left cycles through enabled presets 1..N (Fn Right stays free to bind).
+    PresetFnLeft = 5,
+    /// Fn Right cycles through enabled presets 1..N (Fn Left stays free to bind).
+    PresetFnRight = 6,
 }
 
 impl FnLayerMode {
@@ -287,6 +366,9 @@ impl FnLayerMode {
             1 => Self::FnLeft,
             2 => Self::FnRight,
             3 => Self::Both,
+            4 => Self::PresetBoth,
+            5 => Self::PresetFnLeft,
+            6 => Self::PresetFnRight,
             _ => Self::Off,
         }
     }
@@ -295,15 +377,21 @@ impl FnLayerMode {
             Self::Off => Self::FnLeft,
             Self::FnLeft => Self::FnRight,
             Self::FnRight => Self::Both,
-            Self::Both => Self::Off,
+            Self::Both => Self::PresetBoth,
+            Self::PresetBoth => Self::PresetFnLeft,
+            Self::PresetFnLeft => Self::PresetFnRight,
+            Self::PresetFnRight => Self::Off,
         }
     }
     pub fn label(self) -> &'static str {
         match self {
             Self::Off => "Off",
-            Self::FnLeft => "Hold Fn Left",
-            Self::FnRight => "Hold Fn Right",
-            Self::Both => "Hold Either Fn",
+            Self::FnLeft => "Shift: Fn Left",
+            Self::FnRight => "Shift: Fn Right",
+            Self::Both => "Shift: Either Fn",
+            Self::PresetBoth => "Presets: FnL/FnR",
+            Self::PresetFnLeft => "Presets: Fn Left",
+            Self::PresetFnRight => "Presets: Fn Right",
         }
     }
     pub fn is_shift_fn_left(self) -> bool {
@@ -311,6 +399,19 @@ impl FnLayerMode {
     }
     pub fn is_shift_fn_right(self) -> bool {
         matches!(self, Self::FnRight | Self::Both)
+    }
+    pub fn preset_delta_fn_left(self) -> Option<i8> {
+        match self {
+            Self::PresetBoth => Some(-1),
+            Self::PresetFnLeft => Some(1),
+            _ => None,
+        }
+    }
+    pub fn preset_delta_fn_right(self) -> Option<i8> {
+        match self {
+            Self::PresetBoth | Self::PresetFnRight => Some(1),
+            _ => None,
+        }
     }
 }
 
@@ -320,6 +421,10 @@ pub struct GestureParams {
     pub tap_max_ms: u16,
     pub tap_mode: TapMode,
     pub fn_layer_mode: FnLayerMode,
+    pub ls_mode: StickMode,
+    pub rs_mode: StickMode,
+    pub ls_deadzone: u8,
+    pub rs_deadzone: u8,
 }
 
 impl Default for GestureParams {
@@ -329,6 +434,10 @@ impl Default for GestureParams {
             tap_max_ms: 320,
             tap_mode: TapMode::TapOnRelease,
             fn_layer_mode: FnLayerMode::Off,
+            ls_mode: StickMode::Off,
+            rs_mode: StickMode::Off,
+            ls_deadzone: 14,
+            rs_deadzone: 14,
         }
     }
 }
@@ -336,15 +445,17 @@ impl Default for GestureParams {
 /// Output virtual event emitted by [`GestureTracker::update`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GestureEvent {
-    /// Physical button / paddle / touchpad click pressed (hold-capable).
+    /// Physical button / paddle / touchpad click / stick direction pressed (hold-capable).
     HoldStart { input: InputId, fn_layer: bool },
-    /// Physical button / paddle / touchpad click released.
+    /// Physical button / paddle / touchpad click / stick direction released.
     HoldEnd { input: InputId, fn_layer: bool },
     /// Discrete pulse gesture (touchpad tap, 1-finger swipe, 2-finger swipe, or solo Fn shift tap).
     Pulse { input: InputId, fn_layer: bool },
+    /// Cycle active preset by `delta` (`+1` next, `-1` previous).
+    CyclePreset { delta: i8 },
 }
 
-const DIGITAL_BTN_COUNT: usize = 20;
+const DIGITAL_BTN_COUNT: usize = 28;
 
 const DIGITAL_BTNS: [InputId; DIGITAL_BTN_COUNT] = [
     InputId::PaddleLeft,
@@ -367,9 +478,29 @@ const DIGITAL_BTNS: [InputId; DIGITAL_BTN_COUNT] = [
     InputId::R2,
     InputId::L3,
     InputId::R3,
+    InputId::LsUp,
+    InputId::LsDown,
+    InputId::LsLeft,
+    InputId::LsRight,
+    InputId::RsUp,
+    InputId::RsDown,
+    InputId::RsLeft,
+    InputId::RsRight,
 ];
 
-fn digital_btn_states(r: &ParsedReport) -> [bool; DIGITAL_BTN_COUNT] {
+fn stick_dir_hyst(raw: u8, neg: bool, engage_pct: u8, prev: bool) -> bool {
+    let engage = ((engage_pct.clamp(15, 85) as i32) * 127) / 100;
+    let release = (engage * 78) / 100;
+    let thresh = if prev { release } else { engage };
+    let d = (raw as i32) - 128;
+    if neg { d <= -thresh } else { d >= thresh }
+}
+
+fn digital_btn_states(r: &ParsedReport, p: GestureParams, prev: &[bool; DIGITAL_BTN_COUNT]) -> [bool; DIGITAL_BTN_COUNT] {
+    let ls_4 = p.ls_mode == StickMode::Digital4Way;
+    let rs_4 = p.rs_mode == StickMode::Digital4Way;
+    let ls_dz = p.ls_deadzone.max(30);
+    let rs_dz = p.rs_deadzone.max(30);
     [
         r.paddle_left,
         r.paddle_right,
@@ -391,7 +522,62 @@ fn digital_btn_states(r: &ParsedReport) -> [bool; DIGITAL_BTN_COUNT] {
         r.r2,
         r.l3,
         r.r3,
+        ls_4 && stick_dir_hyst(r.ly, true, ls_dz, prev[20]),
+        ls_4 && stick_dir_hyst(r.ly, false, ls_dz, prev[21]),
+        ls_4 && stick_dir_hyst(r.lx, true, ls_dz, prev[22]),
+        ls_4 && stick_dir_hyst(r.lx, false, ls_dz, prev[23]),
+        rs_4 && stick_dir_hyst(r.ry, true, rs_dz, prev[24]),
+        rs_4 && stick_dir_hyst(r.ry, false, rs_dz, prev[25]),
+        rs_4 && stick_dir_hyst(r.rx, true, rs_dz, prev[26]),
+        rs_4 && stick_dir_hyst(r.rx, false, rs_dz, prev[27]),
     ]
+}
+
+fn sqrt_f32(x: f32) -> f32 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let mut g = if x > 1.0 { x * 0.5 } else { 0.5 + x * 0.5 };
+    for _ in 0..8 {
+        g = 0.5 * (g + x / g);
+    }
+    g
+}
+
+/// Converts raw DualSense stick byte coordinates (`0..=255`, center `128`) into smooth integer
+/// mouse `(dx, dy)` pixel deltas over `dt_ms`, using radial deadzone, gentle quadratic response
+/// curve for fine aiming, and sub-pixel fractional accumulation.
+pub fn compute_stick_mouse_delta(
+    raw_x: u8,
+    raw_y: u8,
+    deadzone_pct: u8,
+    sens: u8,
+    dt_ms: u64,
+    accum: &mut (f32, f32),
+) -> (i32, i32) {
+    let dt = (dt_ms.clamp(1, 50) as f32) / 16.0;
+    let nx = (((raw_x as f32) - 128.0) / 127.0).clamp(-1.0, 1.0);
+    let ny = (((raw_y as f32) - 128.0) / 127.0).clamp(-1.0, 1.0);
+    let mag = sqrt_f32(nx * nx + ny * ny);
+    let dz = (deadzone_pct.clamp(2, 60) as f32) / 100.0;
+    if mag <= dz || mag <= 1e-4 {
+        accum.0 = 0.0;
+        accum.1 = 0.0;
+        return (0, 0);
+    }
+    let norm = ((mag - dz) / (1.0 - dz)).clamp(0.0, 1.0);
+    // Smooth mixed linear + quadratic curve: fine micro-aim near center, brisk turn at full tilt.
+    let curved = norm * (0.35 + 0.65 * norm);
+    let speed = (sens.clamp(2, 60) as f32) * 1.15;
+    let fx = (nx / mag) * curved * speed * dt;
+    let fy = (ny / mag) * curved * speed * dt;
+    accum.0 += fx;
+    accum.1 += fy;
+    let dx = accum.0 as i32;
+    let dy = accum.1 as i32;
+    accum.0 -= dx as f32;
+    accum.1 -= dy as f32;
+    (dx, dy)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -469,10 +655,12 @@ impl GestureTracker {
         let mut out = Vec::new();
         let shift = self.shift_active(r, params);
 
-        // 1. Fn Left (either direct hold button or shift-layer modifier with solo-tap fallback).
+        // 1. Fn Left (preset cycle, shift-layer modifier with solo-tap fallback, or direct hold).
         if r.fn_left && !self.prev_fn_l {
             self.fn_l_used_as_shift = false;
-            if !params.fn_layer_mode.is_shift_fn_left() {
+            if let Some(delta) = params.fn_layer_mode.preset_delta_fn_left() {
+                out.push(GestureEvent::CyclePreset { delta });
+            } else if !params.fn_layer_mode.is_shift_fn_left() {
                 let layer = params.fn_layer_mode.is_shift_fn_right() && r.fn_right;
                 if layer {
                     self.fn_r_used_as_shift = true;
@@ -493,7 +681,9 @@ impl GestureTracker {
         // 2. Fn Right
         if r.fn_right && !self.prev_fn_r {
             self.fn_r_used_as_shift = false;
-            if !params.fn_layer_mode.is_shift_fn_right() {
+            if let Some(delta) = params.fn_layer_mode.preset_delta_fn_right() {
+                out.push(GestureEvent::CyclePreset { delta });
+            } else if !params.fn_layer_mode.is_shift_fn_right() {
                 let layer = params.fn_layer_mode.is_shift_fn_left() && r.fn_left;
                 if layer {
                     self.fn_l_used_as_shift = true;
@@ -511,9 +701,8 @@ impl GestureTracker {
         }
         self.prev_fn_r = r.fn_right;
 
-        // 3. Back Paddles (L4/R4) + all 18 regular DualSense buttons (PS, Mute, Create, Options,
-        //    D-Pad, Face buttons, L1/R1/L2/R2, L3/R3) on both Base and Fn-shifted layers.
-        let states = digital_btn_states(r);
+        // 3. Back Paddles (L4/R4) + 18 regular DualSense buttons + 8 analog stick 4-way directions.
+        let states = digital_btn_states(r, params, &self.prev_btn);
         for (i, &id) in DIGITAL_BTNS.iter().enumerate() {
             let down = states[i];
             if down && !self.prev_btn[i] {
@@ -833,5 +1022,56 @@ mod tests {
                 GestureEvent::HoldEnd { input: InputId::Cross, fn_layer: true },
             ]
         );
+    }
+
+    #[test]
+    fn stick_digital_4way_and_mouse_delta_and_fn_preset_cycling() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams {
+            fn_layer_mode: FnLayerMode::PresetBoth,
+            ls_mode: StickMode::Digital4Way,
+            rs_mode: StickMode::Digital4Way,
+            ls_deadzone: 30,
+            rs_deadzone: 30,
+            ..Default::default()
+        };
+
+        // Fn Left cycles -1, Fn Right cycles +1
+        let mut r = rep(true, false, false, None, None);
+        assert_eq!(tr.update(&r, 100, p), alloc::vec![GestureEvent::CyclePreset { delta: -1 }]);
+        r.fn_left = false;
+        r.fn_right = true;
+        assert_eq!(tr.update(&r, 140, p), alloc::vec![GestureEvent::CyclePreset { delta: 1 }]);
+        r.fn_right = false;
+        assert!(tr.update(&r, 180, p).is_empty());
+
+        // Left stick up (ly=10) + Right stick right (rx=245) -> HoldStart LsUp & RsRight
+        r.ly = 10;
+        r.rx = 245;
+        assert_eq!(
+            tr.update(&r, 220, p),
+            alloc::vec![
+                GestureEvent::HoldStart { input: InputId::LsUp, fn_layer: false },
+                GestureEvent::HoldStart { input: InputId::RsRight, fn_layer: false },
+            ]
+        );
+        // Back to center (128, 128) -> HoldEnd both
+        r.ly = 128;
+        r.rx = 128;
+        assert_eq!(
+            tr.update(&r, 260, p),
+            alloc::vec![
+                GestureEvent::HoldEnd { input: InputId::LsUp, fn_layer: false },
+                GestureEvent::HoldEnd { input: InputId::RsRight, fn_layer: false },
+            ]
+        );
+
+        // Stick-to-Mouse deadzone + smooth motion
+        let mut acc = (0.0f32, 0.0f32);
+        assert_eq!(compute_stick_mouse_delta(132, 125, 14, 20, 16, &mut acc), (0, 0));
+        let (dx, dy) = compute_stick_mouse_delta(255, 128, 14, 20, 16, &mut acc);
+        assert!(dx > 15 && dy == 0, "expected positive X mouse delta, got ({dx}, {dy})");
+        let (dx2, dy2) = compute_stick_mouse_delta(128, 0, 14, 20, 16, &mut acc);
+        assert!(dx2 == 0 && dy2 < -15, "expected negative Y mouse delta, got ({dx2}, {dy2})");
     }
 }

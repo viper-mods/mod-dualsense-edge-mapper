@@ -12,7 +12,7 @@ use core::cell::RefCell;
 use viper::menu::{Event, Menu, MenuHandler, Page, Row};
 use viper::{Game, Result};
 
-use crate::config::{ActionBind, Config, QUICK_BINDS};
+use crate::config::{ActionBind, Config, MAX_PRESETS, QUICK_BINDS};
 use crate::dispatch;
 use crate::dualsense_hid::{self, ControllerSnapshot};
 use crate::gesture::{InputId, Quadrant};
@@ -28,6 +28,24 @@ const PAGE_FN_EDGE: u32 = 7;
 const PAGE_FN_REGULAR: u32 = 8;
 const PAGE_FN_TP: u32 = 9;
 const PAGE_SETTINGS: u32 = 10;
+const PAGE_PRESETS: u32 = 11;
+const PAGE_STICKS: u32 = 12;
+const PAGE_LS_4WAY: u32 = 13;
+const PAGE_RS_4WAY: u32 = 14;
+
+const LS_4WAY_INPUTS: [InputId; 4] = [
+    InputId::LsUp,
+    InputId::LsDown,
+    InputId::LsLeft,
+    InputId::LsRight,
+];
+
+const RS_4WAY_INPUTS: [InputId; 4] = [
+    InputId::RsUp,
+    InputId::RsDown,
+    InputId::RsLeft,
+    InputId::RsRight,
+];
 
 const EDGE_SYSTEM_INPUTS: [InputId; 8] = [
     InputId::FnLeft,
@@ -190,9 +208,21 @@ impl EdgeMenu {
             Row::action("Live Inputs")
                 .detail(Self::live_readout(snap))
                 .description(format!(
-                    "Raw b0=0x{:02X} b1=0x{:02X} b2=0x{:02X} | Touchpad 1920x1080 | Use Launcher UI for combos",
+                    "LS({},{}) RS({},{}) b0=0x{:02X} b1=0x{:02X} b2=0x{:02X} | Touchpad 1920x1080",
+                    snap.parsed.lx, snap.parsed.ly, snap.parsed.rx, snap.parsed.ry,
                     snap.parsed.buttons0, snap.parsed.buttons1, snap.parsed.buttons2
                 )),
+            Row::submenu("Presets & Fn Mode")
+                .detail(format!(
+                    "{}/{}: {}",
+                    st.cfg.active_preset_idx() + 1,
+                    st.cfg.preset_count,
+                    st.cfg.active_preset_name()
+                ))
+                .description("Switch/save named presets and choose Fn Shift Layer vs Fn Preset Cycling"),
+            Row::submenu("Analog Stick Remapping")
+                .detail(format!("LS:{} RS:{}", st.cfg.ls_mode.label(), st.cfg.rs_mode.label()))
+                .description("Remap Left/Right Sticks to Mouse Look/Move or 4-Way Digital buttons + mouse speed"),
             Row::submenu("Edge & System Buttons")
                 .description("Bind Fn Left/Right, Paddles (L4/R4), PS Button, Mute, Create and Options"),
             Row::submenu("Face, D-Pad & Shoulders")
@@ -203,9 +233,60 @@ impl EdgeMenu {
                 .description("Bind 4-way 1-Finger Swipes and 4-way 2-Finger Swipes"),
             Row::submenu("Fn Shift Layer")
                 .detail(st.cfg.fn_layer_mode.label())
-                .description("Hold Fn Left/Right to access a second bank of 36 extra bindings"),
+                .description("Configure Fn Shift Layer bindings (36+ extra slots) or Fn Preset Cycling"),
             Row::submenu("Settings & Diagnostics")
-                .description("Swipe distance, tap timing, pulse length, menu pause & raw HID report logger"),
+                .description("Touchpad override, min hold, swipe/tap tuning, menu pause & raw HID logger"),
+        ]
+    }
+
+    fn presets_rows(cfg: &Config) -> Vec<Row> {
+        let mut rows = vec![
+            Row::action("Fn Button Mode")
+                .detail(cfg.fn_layer_mode.label())
+                .description("Choose Shift Layer (Hold Fn) OR Cycle Presets (FnL/FnR cycles presets 1..N)"),
+            Row::action("Enabled Preset Count")
+                .detail(format!("{} presets", cfg.preset_count))
+                .description("Number of presets Fn Preset Cycling rotates through (1 to 6)"),
+        ];
+        for i in 0..MAX_PRESETS {
+            let active = i == cfg.active_preset_idx();
+            let marker = if active { "ACTIVE" } else { "Load" };
+            rows.push(
+                Row::action(format!("Preset {}: {}", i + 1, cfg.presets[i].name))
+                    .detail(marker)
+                    .description("Enter: switch to this preset slot (edit names & copy presets in Launcher UI)"),
+            );
+        }
+        rows
+    }
+
+    fn sticks_rows(cfg: &Config) -> Vec<Row> {
+        vec![
+            Row::action("Left Stick Mode")
+                .detail(cfg.ls_mode.label())
+                .description("Off (Native) / Mouse Look/Move / 4-Way Digital (LsUp/Down/Left/Right)"),
+            Row::action("Right Stick Mode")
+                .detail(cfg.rs_mode.label())
+                .description("Off (Native) / Mouse Look/Move / 4-Way Digital (RsUp/Down/Left/Right)"),
+            Row::submenu("Left Stick 4-Way Binds")
+                .description("Bind Left Stick Up / Down / Left / Right when Left Stick Mode is 4-Way Digital"),
+            Row::submenu("Right Stick 4-Way Binds")
+                .description("Bind Right Stick Up / Down / Left / Right when Right Stick Mode is 4-Way Digital"),
+            Row::action("Left Stick Deadzone")
+                .detail(format!("{}%", cfg.ls_deadzone))
+                .description("Deadzone / threshold for Left Stick Mouse or 4-Way Digital (default 14%)"),
+            Row::action("Right Stick Deadzone")
+                .detail(format!("{}%", cfg.rs_deadzone))
+                .description("Deadzone / threshold for Right Stick Mouse or 4-Way Digital (default 14%)"),
+            Row::action("Left Stick Mouse Sens")
+                .detail(format!("{}", cfg.ls_mouse_sens))
+                .description("Relative mouse speed for Left Stick Mouse mode (2..60, default 18)"),
+            Row::action("Right Stick Mouse Sens")
+                .detail(format!("{}", cfg.rs_mouse_sens))
+                .description("Relative mouse speed for Right Stick Mouse mode (2..60, default 18)"),
+            Row::action("Mouse Button Speed")
+                .detail(format!("{}", cfg.mouse_btn_speed))
+                .description("Continuous mouse speed for Mouse Up/Down/Left/Right button bindings (default 14)"),
         ]
     }
 
@@ -266,6 +347,9 @@ impl EdgeMenu {
             Row::action("Tap/Swipe Pulse")
                 .detail(format!("{} ms", cfg.pulse_ms))
                 .description("Key press pulse length for discrete taps and swipes (default 65 ms)"),
+            Row::action("Min Key Hold (Shifts)")
+                .detail(format!("{} ms", cfg.min_hold_ms))
+                .description("Minimum key hold for fast paddle/button taps so rapid shifts never drop (default 55 ms)"),
             Row::toggle("Pause Keys In Menus", cfg.pause_in_menus)
                 .description("Pause mapped keyboard keys while any VIper menu is open (direct Bus Menu binds still work)"),
             Row::action("Log Raw HID Report Snapshot")
@@ -317,6 +401,10 @@ impl EdgeMenu {
         let Some(page) = menu.page_mut() else { return };
         match page.id {
             PAGE_MAIN => page.set_rows(Self::main_rows(&st, &snap)),
+            PAGE_PRESETS => page.set_rows(Self::presets_rows(&st.cfg)),
+            PAGE_STICKS => page.set_rows(Self::sticks_rows(&st.cfg)),
+            PAGE_LS_4WAY => page.set_rows(Self::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false)),
+            PAGE_RS_4WAY => page.set_rows(Self::bind_rows(&st.cfg, &RS_4WAY_INPUTS, false)),
             PAGE_EDGE_BTNS => page.set_rows(Self::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false)),
             PAGE_REGULAR_BTNS => page.set_rows(Self::bind_rows(&st.cfg, &REGULAR_INPUTS, false)),
             PAGE_TP_ZONES => page.set_rows(Self::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false)),
@@ -366,13 +454,21 @@ impl MenuHandler for EdgeMenu {
                 }
                 (PAGE_MAIN, 3) => {
                     let st = self.state.borrow();
+                    menu.push(Page::new(PAGE_PRESETS, "Presets", Self::presets_rows(&st.cfg)));
+                }
+                (PAGE_MAIN, 4) => {
+                    let st = self.state.borrow();
+                    menu.push(Page::new(PAGE_STICKS, "Stick Remapping", Self::sticks_rows(&st.cfg)));
+                }
+                (PAGE_MAIN, 5) => {
+                    let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_EDGE_BTNS,
                         "Edge & System",
                         Self::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 4) => {
+                (PAGE_MAIN, 6) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_REGULAR_BTNS,
@@ -380,7 +476,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &REGULAR_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 5) => {
+                (PAGE_MAIN, 7) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_TP_ZONES,
@@ -388,7 +484,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 6) => {
+                (PAGE_MAIN, 8) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_SWIPES,
@@ -396,14 +492,137 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &SWIPE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 7) => {
+                (PAGE_MAIN, 9) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_FN_LAYER, "Fn Shift Layer", Self::fn_layer_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 8) => {
+                (PAGE_MAIN, 10) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_SETTINGS, "Edge Settings", Self::settings_rows(&st.cfg)));
                 }
+                (PAGE_PRESETS, r) => match r {
+                    0 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.fn_layer_mode = st.cfg.fn_layer_mode.next();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    1 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.preset_count = if st.cfg.preset_count >= MAX_PRESETS as u8 {
+                                2
+                            } else {
+                                st.cfg.preset_count + 1
+                            };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    n if n >= 2 && n < 2 + MAX_PRESETS => {
+                        let idx = n - 2;
+                        let (name, count, cfg) = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.switch_preset(idx);
+                            (st.cfg.presets[idx].name.clone(), st.cfg.preset_count, st.cfg.clone())
+                        };
+                        worker::request_release_all();
+                        save_config(g, &cfg);
+                        let _ = g.notify(&format!("DualSense Edge: Preset {}/{count} - {name}", idx + 1));
+                        self.refresh_page(menu);
+                    }
+                    _ => {}
+                },
+                (PAGE_STICKS, r) => match r {
+                    0 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.ls_mode = st.cfg.ls_mode.next();
+                            st.cfg.save_active_to_preset();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    1 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.rs_mode = st.cfg.rs_mode.next();
+                            st.cfg.save_active_to_preset();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    2 => {
+                        let st = self.state.borrow();
+                        menu.push(Page::new(
+                            PAGE_LS_4WAY,
+                            "Left Stick 4-Way",
+                            Self::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false),
+                        ));
+                    }
+                    3 => {
+                        let st = self.state.borrow();
+                        menu.push(Page::new(
+                            PAGE_RS_4WAY,
+                            "Right Stick 4-Way",
+                            Self::bind_rows(&st.cfg, &RS_4WAY_INPUTS, false),
+                        ));
+                    }
+                    4 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.ls_deadzone = if st.cfg.ls_deadzone >= 50 { 6 } else { st.cfg.ls_deadzone + 4 };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    5 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.rs_deadzone = if st.cfg.rs_deadzone >= 50 { 6 } else { st.cfg.rs_deadzone + 4 };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    6 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.ls_mouse_sens = if st.cfg.ls_mouse_sens >= 54 { 6 } else { st.cfg.ls_mouse_sens + 4 };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    7 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.rs_mouse_sens = if st.cfg.rs_mouse_sens >= 54 { 6 } else { st.cfg.rs_mouse_sens + 4 };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    8 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.mouse_btn_speed = if st.cfg.mouse_btn_speed >= 54 { 4 } else { st.cfg.mouse_btn_speed + 4 };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    _ => {}
+                },
+                (PAGE_LS_4WAY, r) => self.handle_bind_page(g, menu, &LS_4WAY_INPUTS, false, r, now),
+                (PAGE_RS_4WAY, r) => self.handle_bind_page(g, menu, &RS_4WAY_INPUTS, false, r, now),
                 (PAGE_EDGE_BTNS, r) => self.handle_bind_page(g, menu, &EDGE_SYSTEM_INPUTS, false, r, now),
                 (PAGE_REGULAR_BTNS, r) => self.handle_bind_page(g, menu, &REGULAR_INPUTS, false, r, now),
                 (PAGE_TP_ZONES, r) => self.handle_bind_page(g, menu, &TP_ZONE_INPUTS, false, r, now),
@@ -516,7 +735,20 @@ impl MenuHandler for EdgeMenu {
                         save_config(g, &cfg);
                         self.refresh_page(menu);
                     }
-                    7 => {
+                    6 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.min_hold_ms = if st.cfg.min_hold_ms >= 130 {
+                                35
+                            } else {
+                                (st.cfg.min_hold_ms + 15).min(130)
+                            };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    8 => {
                         let snap = worker::latest_snapshot();
                         let st = self.state.borrow();
                         let p = &snap.parsed;
@@ -532,11 +764,14 @@ impl MenuHandler for EdgeMenu {
                             snap.note
                         );
                         viper::log!(
-                            "  override: tp_click={} suppress_regular={} active_mask=0x{:x} suppress_calls={}",
+                            "  override: tp_click={} suppress_regular={} active_mask=0x{:x} frame_hooks={} suppress_calls={} preset={}/{}",
                             st.cfg.override_tp_click.label(),
                             st.cfg.suppress_regular_btns,
                             crate::suppress::active_mask(),
-                            crate::suppress::suppress_call_count()
+                            crate::suppress::frame_hook_calls(),
+                            crate::suppress::suppress_call_count(),
+                            st.cfg.active_preset_idx() + 1,
+                            st.cfg.preset_count
                         );
                         viper::log!(
                             "  parsed: rid=0x{:02x} len={} b0=0x{:02x} b1=0x{:02x} b2=0x{:02x} (bin={:08b}) ps={} mute={} fnL={} fnR={} L4={} R4={} tpClick={}",
@@ -589,7 +824,7 @@ impl MenuHandler for EdgeMenu {
                     match (page, row) {
                         (PAGE_MAIN, 0) => st.cfg.enabled = on,
                         (PAGE_SETTINGS, 1) => st.cfg.suppress_regular_btns = on,
-                        (PAGE_SETTINGS, 6) => st.cfg.pause_in_menus = on,
+                        (PAGE_SETTINGS, 7) => st.cfg.pause_in_menus = on,
                         _ => {}
                     }
                     st.cfg.clone()
@@ -611,6 +846,10 @@ mod tests {
     fn menu_titles_and_rows_are_ascii_and_fit_scaleform() {
         let titles = [
             "DualSense Edge",
+            "Presets",
+            "Stick Remapping",
+            "Left Stick 4-Way",
+            "Right Stick 4-Way",
             "Edge & System",
             "Face & Shoulders",
             "Touchpad Zones",
@@ -629,6 +868,10 @@ mod tests {
         let snap = ControllerSnapshot::default();
         for rows in [
             EdgeMenu::main_rows(&st, &snap),
+            EdgeMenu::presets_rows(&st.cfg),
+            EdgeMenu::sticks_rows(&st.cfg),
+            EdgeMenu::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false),
+            EdgeMenu::bind_rows(&st.cfg, &RS_4WAY_INPUTS, false),
             EdgeMenu::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false),
             EdgeMenu::bind_rows(&st.cfg, &REGULAR_INPUTS, false),
             EdgeMenu::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false),
