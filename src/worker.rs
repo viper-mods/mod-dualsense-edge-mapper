@@ -217,6 +217,7 @@ fn process_cycle(now_ms: u64, idle_ticks: &mut u32) -> bool {
         }
 
         if !cfg.enabled || !connected {
+            crate::xinput_bridge::update_live_state(false, &ParsedReport::NEUTRAL, &cfg, false);
             suppress::update_mask(&cfg, false, false, &ParsedReport::NEUTRAL, now_ms);
             let releases = rt.tracker.reset();
             for ev in releases {
@@ -229,6 +230,7 @@ fn process_cycle(now_ms: u64, idle_ticks: &mut u32) -> bool {
         }
 
         let params = cfg.gesture_params();
+        crate::xinput_bridge::update_live_state(true, &snap.parsed, &cfg, menu_blocking);
         if batch.is_empty() {
             // No new report this 4 ms tick — still advance hold timers (e.g. Fn hold-to-cycle-presets).
             suppress::update_mask(&cfg, true, menu_blocking, &snap.parsed, now_ms);

@@ -45,6 +45,7 @@ pub enum PendingHomeAction {
     BusMenu { module: String, action: String },
     BusExport { module: String, export: String },
     CyclePreset { delta: i8 },
+    ToggleXInputBridge,
 }
 
 /// Output sink abstraction (real Win32 `SendInput` + VIper bus in production, mockable in unit tests).
@@ -241,6 +242,10 @@ impl Dispatcher {
                             export: export.clone(),
                         });
                     }
+                    ActionBind::XInputToggle => {
+                        self.pending_home.push(PendingHomeAction::ToggleXInputBridge);
+                        DISPATCH_COUNT.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             }
             GestureEvent::HoldEnd { input, fn_layer } => {
@@ -323,6 +328,10 @@ impl Dispatcher {
                             module: module.clone(),
                             export: export.clone(),
                         });
+                    }
+                    ActionBind::XInputToggle => {
+                        self.pending_home.push(PendingHomeAction::ToggleXInputBridge);
+                        DISPATCH_COUNT.fetch_add(1, Ordering::Relaxed);
                     }
                 }
             }
@@ -442,7 +451,7 @@ pub fn run_home_bus_action(g: &Game<'_>, action: &PendingHomeAction, now_ms: u64
                 DISPATCH_COUNT.fetch_add(1, Ordering::Relaxed);
             }
         }
-        PendingHomeAction::CyclePreset { .. } => {}
+        PendingHomeAction::CyclePreset { .. } | PendingHomeAction::ToggleXInputBridge => {}
     }
 }
 

@@ -6,6 +6,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::gesture::{FnCycleTrigger, FnLayerMode, GestureParams, InputId, StickMode, TapMode, INPUT_COUNT};
+use crate::xinput_bridge::{XInputBridgeMode, XInputSlotPolicy};
 
 pub const MOD_CTRL: u8 = 1 << 0;
 pub const MOD_SHIFT: u8 = 1 << 1;
@@ -72,6 +73,8 @@ pub enum ActionBind {
     BusMenu { module: String, action: String },
     /// Direct VIper bus zero-arg export call (`export:<module>:<name>`).
     BusExport { module: String, export: String },
+    /// Hot-swap toggle for the Mod-Only Virtual XInput Bridge (`xinput:toggle`).
+    XInputToggle,
 }
 
 impl ActionBind {
@@ -86,6 +89,7 @@ impl ActionBind {
             ActionBind::MouseDir(d) => String::from(d.as_str()),
             ActionBind::BusMenu { module, action } => format!("menu:{module}:{action}"),
             ActionBind::BusExport { module, export } => format!("export:{module}:{export}"),
+            ActionBind::XInputToggle => String::from("xinput:toggle"),
         }
     }
 
@@ -96,6 +100,7 @@ impl ActionBind {
             ActionBind::MouseDir(d) => String::from(d.display_label()),
             ActionBind::BusMenu { module, .. } => format!("Menu: {}", short_mod_name(module)),
             ActionBind::BusExport { module, export } => format!("Bus: {}:{export}", short_mod_name(module)),
+            ActionBind::XInputToggle => String::from("Toggle Virtual Xbox"),
         }
     }
 
@@ -103,6 +108,9 @@ impl ActionBind {
         let s = raw.trim();
         if s.is_empty() || s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("off") {
             return ActionBind::None;
+        }
+        if s.eq_ignore_ascii_case("xinput:toggle") || s.eq_ignore_ascii_case("xinput_toggle") {
+            return ActionBind::XInputToggle;
         }
         if let Some(md) = MouseDir::parse(s) {
             return ActionBind::MouseDir(md);
@@ -339,6 +347,7 @@ pub const QUICK_BINDS: &[&str] = &[
     "mouse:down",
     "mouse:left",
     "mouse:right",
+    "xinput:toggle",
 ];
 
 /// Saved preset slot holding bindings and stick remap modes.
@@ -481,6 +490,8 @@ pub struct Config {
     pub pause_in_menus: bool,
     pub override_tp_click: OverrideTouchpadMode,
     pub suppress_regular_btns: bool,
+    pub xinput_bridge_mode: XInputBridgeMode,
+    pub xinput_slot_policy: XInputSlotPolicy,
     pub ls_mode: StickMode,
     pub rs_mode: StickMode,
     pub ls_deadzone: u8,
@@ -510,6 +521,8 @@ impl Default for Config {
             pause_in_menus: true,
             override_tp_click: OverrideTouchpadMode::WhenBound,
             suppress_regular_btns: false,
+            xinput_bridge_mode: XInputBridgeMode::ModOnly,
+            xinput_slot_policy: XInputSlotPolicy::Auto,
             ls_mode: StickMode::Off,
             rs_mode: StickMode::Off,
             ls_deadzone: 14,
@@ -625,6 +638,14 @@ impl Config {
             String::from("dsedge.suppress_regular_btns"),
             b(copy.suppress_regular_btns),
         ));
+        kv.push((
+            String::from("dsedge.xinput_bridge_mode"),
+            format!("{}", copy.xinput_bridge_mode as u8),
+        ));
+        kv.push((
+            String::from("dsedge.xinput_slot_policy"),
+            format!("{}", copy.xinput_slot_policy as u8),
+        ));
         kv.push((String::from("dsedge.ls_mode"), format!("{}", copy.ls_mode as u8)));
         kv.push((String::from("dsedge.rs_mode"), format!("{}", copy.rs_mode as u8)));
         kv.push((String::from("dsedge.ls_deadzone"), format!("{}", copy.ls_deadzone)));
@@ -720,6 +741,18 @@ impl Config {
             .and_then(parse_bool)
         {
             self.suppress_regular_btns = v;
+        }
+        if let Some(v) = get("dsedge.xinput_bridge_mode")
+            .or_else(|| get("xinput_bridge_mode"))
+            .and_then(XInputBridgeMode::parse_str)
+        {
+            self.xinput_bridge_mode = v;
+        }
+        if let Some(v) = get("dsedge.xinput_slot_policy")
+            .or_else(|| get("xinput_slot_policy"))
+            .and_then(XInputSlotPolicy::parse_str)
+        {
+            self.xinput_slot_policy = v;
         }
         if let Some(v) = get("dsedge.ls_deadzone")
             .or_else(|| get("ls_deadzone"))
@@ -826,9 +859,13 @@ impl Config {
             String::from("pulse_ms"),
             String::from("min_hold_ms"),
             String::from("fn_layer_mode"),
+            String::from("fn_cycle_trigger"),
+            String::from("fn_cycle_hold_ms"),
             String::from("pause_in_menus"),
             String::from("override_tp_click"),
             String::from("suppress_regular_btns"),
+            String::from("xinput_bridge_mode"),
+            String::from("xinput_slot_policy"),
             String::from("ls_mode"),
             String::from("rs_mode"),
             String::from("ls_deadzone"),
@@ -891,6 +928,8 @@ mod tests {
         assert_eq!(e.encode(), "export:viper-dualsense-options:status");
         assert_eq!(ActionBind::parse("mouse:up"), ActionBind::MouseDir(MouseDir::Up));
         assert_eq!(ActionBind::parse("mouse:right").encode(), "mouse:right");
+        assert_eq!(ActionBind::parse("xinput:toggle"), ActionBind::XInputToggle);
+        assert_eq!(ActionBind::XInputToggle.encode(), "xinput:toggle");
         assert_eq!(ActionBind::parse("none"), ActionBind::None);
     }
 
@@ -971,6 +1010,8 @@ mod tests {
             ("suppress_regular_btns", "true"),
             ("fn_cycle_trigger", "hold"),
             ("fn_cycle_hold_ms", "550"),
+            ("xinput_bridge_mode", "2"),
+            ("xinput_slot_policy", "1"),
         ];
         let mut from_toml = Config::default();
         from_toml.fn_cycle_trigger = FnCycleTrigger::Tap;
@@ -979,6 +1020,8 @@ mod tests {
         assert_eq!(from_toml.fn_layer_mode, FnLayerMode::Both);
         assert_eq!(from_toml.fn_cycle_trigger, FnCycleTrigger::Hold);
         assert_eq!(from_toml.fn_cycle_hold_ms, 550);
+        assert_eq!(from_toml.xinput_bridge_mode, XInputBridgeMode::FullSwap);
+        assert_eq!(from_toml.xinput_slot_policy, XInputSlotPolicy::AlwaysSlot0);
         assert_eq!(from_toml.base_binds[InputId::PaddleLeft as usize], ActionBind::parse("F9"));
         assert_eq!(from_toml.fn_binds[InputId::SwipeDown as usize], ActionBind::parse("Alt+G"));
         assert_eq!(from_toml.base_binds[InputId::PsButton as usize], ActionBind::parse("Home"));

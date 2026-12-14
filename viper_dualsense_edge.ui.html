@@ -238,8 +238,8 @@
 <div class="wrap">
   <div class="hero">
     <div>
-      <h1>DualSense Edge &amp; Touchpad Mapper <span style="font-size:11px;color:var(--accent);font-weight:600;">v0.1.4</span></h1>
-      <p>250 Hz shared read-only HID + synchronous per-frame Touchpad override — keeps 100% native PS5 haptics &amp; triggers untouched.</p>
+      <h1>DualSense Edge &amp; Touchpad Mapper <span style="font-size:11px;color:var(--accent);font-weight:600;">v0.1.5-beta.1</span></h1>
+      <p>250 Hz shared read-only HID + synchronous Touchpad override + Mod-Only Virtual Xbox Bridge — keeps 100% native PS5 haptics &amp; triggers untouched.</p>
     </div>
     <span class="badge" id="saveBadge">Ready</span>
   </div>
@@ -541,6 +541,42 @@
     </div>
   </div>
 
+  <!-- 1b. Mod-Only Virtual Xbox (XInput) Bridge -->
+  <div class="card" id="cardXInput">
+    <button class="card-head" data-toggle="cardXInput">
+      <span>Virtual Xbox (XInput) Bridge <span style="font-size:11px;color:#34d399;font-weight:600;">(Beta &#183; Zero-Driver &#183; Mod-Only Safe)</span></span>
+      <span class="chev">&#9660;</span>
+    </button>
+    <div class="card-body">
+      <div class="row">
+        <div class="row-info">
+          <strong>Virtual Xbox Bridge Mode</strong>
+          <span><b>Mod-Only (Recommended)</b> serves a virtual Xbox pad ONLY to loaded mod DLLs while GTA VI &amp; GameInput pass straight through — keeping 100% native DualSense haptics &amp; PS prompts with zero double-input!</span>
+        </div>
+        <div class="ctrl">
+          <select id="xinput_bridge_mode">
+            <option value="1">Mod-Only (Recommended &#183; Native PS5 Haptics)</option>
+            <option value="2">Full Swap (All Callers &#183; Test Mode)</option>
+            <option value="0">Off</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Virtual Controller Slot Policy</strong>
+          <span><b>Auto</b> fills Slot 0 when no physical Xbox controller is connected (otherwise uses the first free slot 1&#8211;3). Tip: bind <code>xinput:toggle</code> to any Fn button or paddle for instant hot-swapping!</span>
+        </div>
+        <div class="ctrl">
+          <select id="xinput_slot_policy">
+            <option value="0">Auto (Slot 0 if free, else first free)</option>
+            <option value="1">Always Override Slot 0</option>
+            <option value="2">First Free Slot (0&#8211;3)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 2. General, Override, Stick & Gesture Settings -->
   <div class="card" id="cardTuning">
     <button class="card-head" data-toggle="cardTuning">
@@ -794,6 +830,7 @@
     ["mouse:down", "Mouse \u2193", true],
     ["mouse:left", "Mouse \u2190", true],
     ["mouse:right", "Mouse \u2192", true],
+    ["xinput:toggle", "Xbox Toggle", true],
     ["PageUp", "PageUp (Shift +)", false],
     ["PageDown", "PageDown (Shift -)", false],
     ["End", "End (MT Mode)", false],
@@ -818,6 +855,8 @@
     pause_in_menus: true,
     override_tp_click: 1,
     suppress_regular_btns: false,
+    xinput_bridge_mode: 1,
+    xinput_slot_policy: 0,
     ls_mode: 0,
     rs_mode: 0,
     ls_deadzone: 14,
@@ -931,6 +970,7 @@
     if (low === "mouse:down") return "Mouse \u2193";
     if (low === "mouse:left") return "Mouse \u2190";
     if (low === "mouse:right") return "Mouse \u2192";
+    if (low === "xinput:toggle") return "Xbox Toggle";
     if (v.startsWith("menu:")) {
       const mod = v.slice(5).split(":")[0].replace(/^viper-/, "");
       return "Menu: " + mod;
@@ -1090,6 +1130,8 @@
     $("pause_in_menus").checked = m.pause_in_menus !== undefined ? !!m.pause_in_menus : DEFAULTS.pause_in_menus;
     $("override_tp_click").value = String(m.override_tp_click !== undefined ? Number(m.override_tp_click) : DEFAULTS.override_tp_click);
     $("suppress_regular_btns").checked = m.suppress_regular_btns !== undefined ? !!m.suppress_regular_btns : DEFAULTS.suppress_regular_btns;
+    $("xinput_bridge_mode").value = String(m.xinput_bridge_mode !== undefined ? Number(m.xinput_bridge_mode) : DEFAULTS.xinput_bridge_mode);
+    $("xinput_slot_policy").value = String(m.xinput_slot_policy !== undefined ? Number(m.xinput_slot_policy) : DEFAULTS.xinput_slot_policy);
     $("ls_mode").value = String(m.ls_mode !== undefined ? Number(m.ls_mode) : DEFAULTS.ls_mode);
     $("rs_mode").value = String(m.rs_mode !== undefined ? Number(m.rs_mode) : DEFAULTS.rs_mode);
     $("ls_deadzone").value = String(m.ls_deadzone !== undefined ? Number(m.ls_deadzone) : DEFAULTS.ls_deadzone);
@@ -1116,6 +1158,8 @@
     m.pause_in_menus = $("pause_in_menus").checked;
     m.override_tp_click = Number($("override_tp_click").value);
     m.suppress_regular_btns = $("suppress_regular_btns").checked;
+    m.xinput_bridge_mode = Number($("xinput_bridge_mode").value);
+    m.xinput_slot_policy = Number($("xinput_slot_policy").value);
     m.ls_mode = Number($("ls_mode").value);
     m.rs_mode = Number($("rs_mode").value);
     m.ls_deadzone = Number($("ls_deadzone").value);
@@ -1197,10 +1241,11 @@
       arr.push({ value, label });
     };
 
-    // 1. Mouse Directions (always available)
+    // 1. Virtual Xbox Bridge & Mouse Directions (always available)
     groups.push({
-      label: "Mouse Movement Directions (Continuous While Held)",
+      label: "Virtual Xbox Bridge & Mouse Movement Directions",
       items: [
+        { value: "xinput:toggle", label: "Toggle Virtual Xbox Bridge On/Off (xinput:toggle)" },
         { value: "mouse:up", label: "Mouse Up (mouse:up)" },
         { value: "mouse:down", label: "Mouse Down (mouse:down)" },
         { value: "mouse:left", label: "Mouse Left (mouse:left)" },
@@ -1481,7 +1526,7 @@
   [
     "enabled", "fn_layer_mode", "fn_cycle_trigger", "fn_cycle_hold_ms", "preset_count", "tap_mode", "swipe_threshold_px",
     "tap_max_ms", "pulse_ms", "min_hold_ms", "pause_in_menus", "override_tp_click",
-    "suppress_regular_btns", "ls_mode", "rs_mode", "ls_deadzone", "rs_deadzone",
+    "suppress_regular_btns", "xinput_bridge_mode", "xinput_slot_policy", "ls_mode", "rs_mode", "ls_deadzone", "rs_deadzone",
     "ls_mouse_sens", "rs_mouse_sens", "mouse_btn_speed"
   ].forEach((id) => {
     const el = $(id);

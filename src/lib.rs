@@ -18,6 +18,7 @@ mod gesture;
 mod menu;
 mod suppress;
 mod worker;
+mod xinput_bridge;
 
 use alloc::format;
 use alloc::rc::Rc;
@@ -33,7 +34,7 @@ use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.4";
+const MOD_VERSION: &str = "0.1.5-beta.1";
 const TICK_MS: u64 = 16;
 const BUS_SCAN_MS: u64 = 4000;
 
@@ -105,7 +106,7 @@ fn register(m: &mut Mod) {
         let cfg = load_config(g, &toml_settings);
         let (base_n, fn_n) = cfg.bound_count();
         viper::log!(
-            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={}, fn_cycle={}:{}ms, override_tp={}, min_hold={}ms)",
+            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={}, fn_cycle={}:{}ms, override_tp={}, min_hold={}ms, xinput={}/{})",
             cfg.enabled,
             cfg.active_preset_idx() + 1,
             cfg.preset_count,
@@ -114,18 +115,23 @@ fn register(m: &mut Mod) {
             cfg.fn_cycle_trigger.as_str(),
             cfg.fn_cycle_hold_ms,
             cfg.override_tp_click.label(),
-            cfg.min_hold_ms
+            cfg.min_hold_ms,
+            cfg.xinput_bridge_mode.label(),
+            cfg.xinput_slot_policy.label()
         );
         worker::set_config(&cfg);
         st_start.borrow_mut().cfg = cfg;
         suppress::install_frame_hook();
         suppress::set_game_ready(true);
+        xinput_bridge::install_or_rescan();
         worker::ensure_started();
 
         #[cfg(feature = "test-hook")]
         {
             if g.store().get("dsedge.test").map(|v| v == "true").unwrap_or(false) {
                 test_hook::enable(&st_start);
+                let xres = xinput_bridge::run_live_self_test();
+                viper::log!("dualsense-edge-mapper: xinput_bridge live self-test: {xres}");
             }
         }
 
@@ -160,6 +166,24 @@ fn register(m: &mut Mod) {
                         viper::log!("dualsense-edge-mapper: {msg}");
                         let _ = g.notify(&msg);
                     }
+                    PendingHomeAction::ToggleXInputBridge => {
+                        let (label, cfg_copy) = {
+                            let mut st = st_tick.borrow_mut();
+                            let next = match st.cfg.xinput_bridge_mode {
+                                xinput_bridge::XInputBridgeMode::Off => st.last_xinput_active_mode,
+                                active => {
+                                    st.last_xinput_active_mode = active;
+                                    xinput_bridge::XInputBridgeMode::Off
+                                }
+                            };
+                            st.cfg.xinput_bridge_mode = next;
+                            (next.label(), st.cfg.clone())
+                        };
+                        save_config(g, &cfg_copy);
+                        let msg = format!("Virtual Xbox Bridge: {label}");
+                        viper::log!("dualsense-edge-mapper: {msg}");
+                        let _ = g.notify(&msg);
+                    }
                     other => dispatch::run_home_bus_action(g, &other, now),
                 }
             }
@@ -168,6 +192,7 @@ fn register(m: &mut Mod) {
             // so the Launcher HTML UI can offer a complete dropdown of all installed mod actions.
             if last_bus_scan_ms == 0 || now.saturating_sub(last_bus_scan_ms) >= BUS_SCAN_MS {
                 last_bus_scan_ms = now;
+                xinput_bridge::install_or_rescan();
                 let acts = dispatch::list_all_bus_actions(now);
                 let encoded = encode_bus_actions(&acts);
                 if encoded != last_bus_encoded {
@@ -190,6 +215,7 @@ fn register(m: &mut Mod) {
         viper::log!("dualsense-edge-mapper: unloading — restoring hooks, releasing held keys, closing HID");
         suppress::set_game_ready(false);
         suppress::uninstall_frame_hook();
+        xinput_bridge::uninstall();
         worker::stop();
         Ok(())
     });

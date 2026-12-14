@@ -92,6 +92,10 @@ pub struct ParsedReport {
     pub rx: u8,
     /// Right Stick Y (`0..=255`, center `128`, `0` = Up, `255` = Down).
     pub ry: u8,
+    /// Analog Left Trigger L2 (`0..=255`).
+    pub l2_analog: u8,
+    /// Analog Right Trigger R2 (`0..=255`).
+    pub r2_analog: u8,
     pub buttons0: u8,
     pub buttons1: u8,
     pub buttons2: u8,
@@ -134,6 +138,8 @@ impl ParsedReport {
         ly: 128,
         rx: 128,
         ry: 128,
+        l2_analog: 0,
+        r2_analog: 0,
         buttons0: 0,
         buttons1: 0,
         buttons2: 0,
@@ -232,7 +238,7 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
         _ => return None,
     };
 
-    let (lx, ly, rx, ry, buttons0, buttons1, buttons2) = if has_touchpad {
+    let (lx, ly, rx, ry, l2_analog, r2_analog, buttons0, buttons1, buttons2) = if has_touchpad {
         if report.len() <= base + 9 {
             return None;
         }
@@ -241,16 +247,20 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
             report[base + 1],
             report[base + 2],
             report[base + 3],
+            report[base + 4],
+            report[base + 5],
             report[base + 7],
             report[base + 8],
             report[base + 9],
         )
     } else {
-        // Bluetooth Simple report (0x01, 10 bytes): sticks at 1..5, buttons at 5, 6, 7.
+        // Bluetooth Simple report (0x01, 10 bytes): sticks at 1..5, buttons at 5, 6, 7, triggers at 8, 9.
         if report.len() <= 7 {
             return None;
         }
-        (report[1], report[2], report[3], report[4], report[5], report[6], report[7])
+        let l2a = if report.len() > 8 { report[8] } else { 0 };
+        let r2a = if report.len() > 9 { report[9] } else { 0 };
+        (report[1], report[2], report[3], report[4], l2a, r2a, report[5], report[6], report[7])
     };
 
     let dpad_hat = buttons0 & BTN0_DPAD_MASK;
@@ -277,6 +287,8 @@ pub fn parse_report(report: &[u8], is_edge: bool) -> Option<ParsedReport> {
         ly,
         rx,
         ry,
+        l2_analog,
+        r2_analog,
         buttons0,
         buttons1,
         buttons2,

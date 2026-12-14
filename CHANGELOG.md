@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.5-beta.1
+
+- **Mod-Only Virtual Xbox (XInput) Bridge (Beta, Zero-Driver, Zero Double-Input):**
+  - Dynamically hooks `XInputGetState`, `XInputGetStateEx` (ordinal `100`, with PS->Guide bit `0x0400`), `XInputSetState`, and `XInputGetCapabilities` across any loaded `xinput1_4.dll`, `xinput1_3.dll`, or `xinput9_1_0.dll` with zero static PE imports and clean byte-for-byte restore on unload.
+  - **Caller-Module Gate (`Mod-Only` default):** Inspects each caller's return address against a lock-free PEB module-range table (explicitly separating `GTA6.exe`'s `.viper` mod section from original game code!): calls from `GTA6.exe` and Windows/GameInput/Vodka/LARP system DLLs **pass straight through unmodified** so you keep 100% native DualSense haptics, adaptive triggers, and PlayStation button prompts with zero double-input, while loaded mod DLLs receive a live 250 Hz synthesized `XINPUT_STATE` (inverted Y sticks, 8-bit analog L2/R2 triggers, all buttons, respecting suppressed/remapped controls!).
+  - **Full Swap Mode (Optional):** Switch between `Mod-Only (Safe)`, `Full Swap`, and `Off` in the Launcher UI or in-game **Virtual Xbox Bridge** menu, with live `mod_calls` / `game_bypassed` / `slot` counters.
+  - **Smart Slot Policy:** `Auto (Slot 0 if free, else first free)` protects real Xbox pads on Slot 0 while serving Slot 0 automatically for single-controller setups, alongside `Always Override Slot 0` and `First Free Slot`.
+  - **On-the-Fly Hot-Swap (`xinput:toggle`):** Bind `xinput:toggle` to any Fn button, paddle, touchpad zone, or preset to toggle the Virtual Xbox Bridge live with an in-game HUD toast.
+
 ## v0.1.4
 
 - **Hold-to-Cycle Presets on Fn Buttons (Keeps Fn Taps Mappable!):**

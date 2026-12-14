@@ -16,6 +16,7 @@ use crate::config::{ActionBind, Config, MAX_PRESETS, QUICK_BINDS};
 use crate::dispatch;
 use crate::dualsense_hid::{self, ControllerSnapshot};
 use crate::gesture::{InputId, Quadrant};
+use crate::xinput_bridge::{self, XInputBridgeMode};
 use crate::{save_config, worker};
 
 const PAGE_MAIN: u32 = 1;
@@ -32,6 +33,7 @@ const PAGE_PRESETS: u32 = 11;
 const PAGE_STICKS: u32 = 12;
 const PAGE_LS_4WAY: u32 = 13;
 const PAGE_RS_4WAY: u32 = 14;
+const PAGE_XINPUT: u32 = 15;
 
 const LS_4WAY_INPUTS: [InputId; 4] = [
     InputId::LsUp,
@@ -128,11 +130,20 @@ const FN_TP_INPUTS: [InputId; 16] = [
 pub struct MapperState {
     pub cfg: Config,
     pub last_refresh_ms: u64,
+    pub last_xinput_active_mode: XInputBridgeMode,
 }
 
 impl MapperState {
     pub fn new(cfg: Config) -> Self {
-        Self { cfg, last_refresh_ms: 0 }
+        let last_active = match cfg.xinput_bridge_mode {
+            XInputBridgeMode::Off => XInputBridgeMode::ModOnly,
+            other => other,
+        };
+        Self {
+            cfg,
+            last_refresh_ms: 0,
+            last_xinput_active_mode: last_active,
+        }
     }
 }
 
@@ -220,6 +231,9 @@ impl EdgeMenu {
                     st.cfg.active_preset_name()
                 ))
                 .description("Switch/save named presets and choose Fn Shift Layer vs Fn Preset Cycling"),
+            Row::submenu("Virtual Xbox Bridge")
+                .detail(st.cfg.xinput_bridge_mode.label())
+                .description("Mod-Only virtual XInput controller for Xbox-only mods (keeps native PS5 haptics & prompts)"),
             Row::submenu("Analog Stick Remapping")
                 .detail(format!("LS:{} RS:{}", st.cfg.ls_mode.label(), st.cfg.rs_mode.label()))
                 .description("Remap Left/Right Sticks to Mouse Look/Move or 4-Way Digital buttons + mouse speed"),
@@ -264,6 +278,28 @@ impl EdgeMenu {
             );
         }
         rows
+    }
+
+    fn xinput_rows(cfg: &Config) -> Vec<Row> {
+        let st = xinput_bridge::stats();
+        let slot_txt = match st.served_slot {
+            Some(s) => format!("Slot {s}"),
+            None => String::from("Idle"),
+        };
+        vec![
+            Row::action("Bridge Mode")
+                .detail(cfg.xinput_bridge_mode.label())
+                .description("Mod-Only serves Xbox state ONLY to mods (keeps native PS5 haptics/prompts); Full Swap serves all"),
+            Row::action("Virtual Slot Policy")
+                .detail(cfg.xinput_slot_policy.label())
+                .description("Auto uses Slot 0 if no real Xbox pad is on Slot 0, else first free slot (0..3)"),
+            Row::action("Hooked XInput DLLs")
+                .detail(format!("{} DLL ({} fns)", st.hooked_dlls, st.hooked_fns))
+                .description("Zero-driver hooks across loaded xinput1_4 / xinput1_3 / xinput9_1_0 | Enter: rescan now"),
+            Row::action("Live Bridge Stats")
+                .detail(format!("mod:{} game:{} ({slot_txt})", st.mod_calls, st.game_bypassed))
+                .description("mod = calls served to mods | game = GTA VI/system calls bypassed untouched | Bind xinput:toggle to hot-swap"),
+        ]
     }
 
     fn sticks_rows(cfg: &Config) -> Vec<Row> {
@@ -408,6 +444,7 @@ impl EdgeMenu {
         match page.id {
             PAGE_MAIN => page.set_rows(Self::main_rows(&st, &snap)),
             PAGE_PRESETS => page.set_rows(Self::presets_rows(&st.cfg)),
+            PAGE_XINPUT => page.set_rows(Self::xinput_rows(&st.cfg)),
             PAGE_STICKS => page.set_rows(Self::sticks_rows(&st.cfg)),
             PAGE_LS_4WAY => page.set_rows(Self::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false)),
             PAGE_RS_4WAY => page.set_rows(Self::bind_rows(&st.cfg, &RS_4WAY_INPUTS, false)),
@@ -444,7 +481,7 @@ impl MenuHandler for EdgeMenu {
                 false
             }
         };
-        if refresh && menu.page().map(|p| p.id) == Some(PAGE_MAIN) {
+        if refresh && matches!(menu.page().map(|p| p.id), Some(PAGE_MAIN | PAGE_XINPUT)) {
             self.refresh_page(menu);
         }
     }
@@ -463,10 +500,15 @@ impl MenuHandler for EdgeMenu {
                     menu.push(Page::new(PAGE_PRESETS, "Presets", Self::presets_rows(&st.cfg)));
                 }
                 (PAGE_MAIN, 4) => {
+                    xinput_bridge::install_or_rescan();
+                    let st = self.state.borrow();
+                    menu.push(Page::new(PAGE_XINPUT, "Virtual Xbox Bridge", Self::xinput_rows(&st.cfg)));
+                }
+                (PAGE_MAIN, 5) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_STICKS, "Stick Remapping", Self::sticks_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 5) => {
+                (PAGE_MAIN, 6) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_EDGE_BTNS,
@@ -474,7 +516,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 6) => {
+                (PAGE_MAIN, 7) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_REGULAR_BTNS,
@@ -482,7 +524,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &REGULAR_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 7) => {
+                (PAGE_MAIN, 8) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_TP_ZONES,
@@ -490,7 +532,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 8) => {
+                (PAGE_MAIN, 9) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_SWIPES,
@@ -498,14 +540,47 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &SWIPE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 9) => {
+                (PAGE_MAIN, 10) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_FN_LAYER, "Fn Shift Layer", Self::fn_layer_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 10) => {
+                (PAGE_MAIN, 11) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_SETTINGS, "Edge Settings", Self::settings_rows(&st.cfg)));
                 }
+                (PAGE_XINPUT, r) => match r {
+                    0 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.xinput_bridge_mode = st.cfg.xinput_bridge_mode.next();
+                            if st.cfg.xinput_bridge_mode != XInputBridgeMode::Off {
+                                st.last_xinput_active_mode = st.cfg.xinput_bridge_mode;
+                            }
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    1 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.xinput_slot_policy = st.cfg.xinput_slot_policy.next();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    2 | 3 => {
+                        xinput_bridge::install_or_rescan();
+                        let s = xinput_bridge::stats();
+                        let _ = g.notify(&format!(
+                            "Virtual Xbox Bridge: {} DLL(s), {} fn(s), mod_calls={}, game_bypassed={}",
+                            s.hooked_dlls, s.hooked_fns, s.mod_calls, s.game_bypassed
+                        ));
+                        self.refresh_page(menu);
+                    }
+                    _ => {}
+                },
                 (PAGE_PRESETS, r) => match r {
                     0 => {
                         let cfg = {
@@ -829,6 +904,17 @@ impl MenuHandler for EdgeMenu {
                             p.fingers[1].x,
                             p.fingers[1].y
                         );
+                        let xs = xinput_bridge::stats();
+                        viper::log!(
+                            "  xinput_bridge: mode={} policy={} dlls={} fns={} mod_calls={} game_bypassed={} slot={:?}",
+                            st.cfg.xinput_bridge_mode.label(),
+                            st.cfg.xinput_slot_policy.label(),
+                            xs.hooked_dlls,
+                            xs.hooked_fns,
+                            xs.mod_calls,
+                            xs.game_bypassed,
+                            xs.served_slot
+                        );
                         viper::log!("  raw[0..{}]: [{}]", snap.raw_head.len(), dualsense_hid::hex_bytes(&snap.raw_head));
                         for id in InputId::ALL {
                             let b = st.cfg.binding(id, false);
@@ -875,6 +961,7 @@ mod tests {
         let titles = [
             "DualSense Edge",
             "Presets",
+            "Virtual Xbox Bridge",
             "Stick Remapping",
             "Left Stick 4-Way",
             "Right Stick 4-Way",
@@ -897,6 +984,7 @@ mod tests {
         for rows in [
             EdgeMenu::main_rows(&st, &snap),
             EdgeMenu::presets_rows(&st.cfg),
+            EdgeMenu::xinput_rows(&st.cfg),
             EdgeMenu::sticks_rows(&st.cfg),
             EdgeMenu::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false),
             EdgeMenu::bind_rows(&st.cfg, &RS_4WAY_INPUTS, false),
