@@ -244,6 +244,12 @@ impl EdgeMenu {
             Row::action("Fn Button Mode")
                 .detail(cfg.fn_layer_mode.label())
                 .description("Choose Shift Layer (Hold Fn) OR Cycle Presets (FnL/FnR cycles presets 1..N)"),
+            Row::action("Fn Cycle Trigger")
+                .detail(cfg.fn_cycle_trigger.label())
+                .description("Hold: hold Fn to cycle presets while tap stays mappable | Tap: instant cycle on press"),
+            Row::action("Fn Cycle Hold Time")
+                .detail(format!("{} ms", cfg.fn_cycle_hold_ms))
+                .description("How long to hold Fn to cycle presets when Fn Cycle Trigger is Hold (200..1200 ms)"),
             Row::action("Enabled Preset Count")
                 .detail(format!("{} presets", cfg.preset_count))
                 .description("Number of presets Fn Preset Cycling rotates through (1 to 6)"),
@@ -513,6 +519,28 @@ impl MenuHandler for EdgeMenu {
                     1 => {
                         let cfg = {
                             let mut st = self.state.borrow_mut();
+                            st.cfg.fn_cycle_trigger = st.cfg.fn_cycle_trigger.toggle();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    2 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.fn_cycle_hold_ms = if st.cfg.fn_cycle_hold_ms >= 1200 {
+                                200
+                            } else {
+                                (st.cfg.fn_cycle_hold_ms + 50).min(1200)
+                            };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    3 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
                             st.cfg.preset_count = if st.cfg.preset_count >= MAX_PRESETS as u8 {
                                 2
                             } else {
@@ -523,8 +551,8 @@ impl MenuHandler for EdgeMenu {
                         save_config(g, &cfg);
                         self.refresh_page(menu);
                     }
-                    n if n >= 2 && n < 2 + MAX_PRESETS => {
-                        let idx = n - 2;
+                    n if n >= 4 && n < 4 + MAX_PRESETS => {
+                        let idx = n - 4;
                         let (name, count, cfg) = {
                             let mut st = self.state.borrow_mut();
                             st.cfg.switch_preset(idx);

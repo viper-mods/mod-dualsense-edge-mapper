@@ -5,7 +5,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::gesture::{FnLayerMode, GestureParams, InputId, StickMode, TapMode, INPUT_COUNT};
+use crate::gesture::{FnCycleTrigger, FnLayerMode, GestureParams, InputId, StickMode, TapMode, INPUT_COUNT};
 
 pub const MOD_CTRL: u8 = 1 << 0;
 pub const MOD_SHIFT: u8 = 1 << 1;
@@ -474,6 +474,10 @@ pub struct Config {
     /// Minimum key hold duration (ms) for fast physical taps (prevents missed rapid shifts!).
     pub min_hold_ms: u16,
     pub fn_layer_mode: FnLayerMode,
+    /// Trigger style when Fn is in a Preset Cycling mode (`Hold` keeps Fn tap mappable; `Tap` cycles immediately).
+    pub fn_cycle_trigger: FnCycleTrigger,
+    /// Hold duration (ms) to cycle presets when `fn_cycle_trigger == Hold` (`200..=1200`, default `450`).
+    pub fn_cycle_hold_ms: u16,
     pub pause_in_menus: bool,
     pub override_tp_click: OverrideTouchpadMode,
     pub suppress_regular_btns: bool,
@@ -501,6 +505,8 @@ impl Default for Config {
             pulse_ms: 65,
             min_hold_ms: 55,
             fn_layer_mode: FnLayerMode::Off,
+            fn_cycle_trigger: FnCycleTrigger::Hold,
+            fn_cycle_hold_ms: 450,
             pause_in_menus: true,
             override_tp_click: OverrideTouchpadMode::WhenBound,
             suppress_regular_btns: false,
@@ -527,6 +533,8 @@ impl Config {
             tap_max_ms: self.tap_max_ms,
             tap_mode: self.tap_mode,
             fn_layer_mode: self.fn_layer_mode,
+            fn_cycle_trigger: self.fn_cycle_trigger,
+            fn_cycle_hold_ms: self.fn_cycle_hold_ms,
             ls_mode: self.ls_mode,
             rs_mode: self.rs_mode,
             ls_deadzone: self.ls_deadzone,
@@ -606,6 +614,8 @@ impl Config {
         kv.push((String::from("dsedge.pulse_ms"), format!("{}", copy.pulse_ms)));
         kv.push((String::from("dsedge.min_hold_ms"), format!("{}", copy.min_hold_ms)));
         kv.push((String::from("dsedge.fn_layer"), format!("{}", copy.fn_layer_mode as u8)));
+        kv.push((String::from("dsedge.fn_cycle_trigger"), String::from(copy.fn_cycle_trigger.as_str())));
+        kv.push((String::from("dsedge.fn_cycle_hold_ms"), format!("{}", copy.fn_cycle_hold_ms)));
         kv.push((String::from("dsedge.pause_menus"), b(copy.pause_in_menus)));
         kv.push((
             String::from("dsedge.override_tp_click"),
@@ -680,6 +690,18 @@ impl Config {
             .and_then(|s| s.trim().parse::<u8>().ok())
         {
             self.fn_layer_mode = FnLayerMode::from_u8(v);
+        }
+        if let Some(v) = get("dsedge.fn_cycle_trigger")
+            .or_else(|| get("fn_cycle_trigger"))
+            .and_then(FnCycleTrigger::parse_str)
+        {
+            self.fn_cycle_trigger = v;
+        }
+        if let Some(v) = get("dsedge.fn_cycle_hold_ms")
+            .or_else(|| get("fn_cycle_hold_ms"))
+            .and_then(|s| s.trim().parse::<u16>().ok())
+        {
+            self.fn_cycle_hold_ms = v.clamp(200, 1200);
         }
         if let Some(v) = get("dsedge.pause_menus")
             .or_else(|| get("pause_in_menus"))
@@ -919,6 +941,8 @@ mod tests {
         cfg.tap_mode = TapMode::TouchOnEnter;
         cfg.pulse_ms = 80;
         cfg.fn_layer_mode = FnLayerMode::FnLeft;
+        cfg.fn_cycle_trigger = FnCycleTrigger::Tap;
+        cfg.fn_cycle_hold_ms = 600;
         cfg.pause_in_menus = false;
         cfg.base_binds[InputId::PaddleLeft as usize] = ActionBind::parse("PageDown");
         cfg.base_binds[InputId::PaddleRight as usize] = ActionBind::parse("PageUp");
@@ -945,11 +969,16 @@ mod tests {
             ("fn_r3", "End"),
             ("override_tp_click", "2"),
             ("suppress_regular_btns", "true"),
+            ("fn_cycle_trigger", "hold"),
+            ("fn_cycle_hold_ms", "550"),
         ];
         let mut from_toml = Config::default();
+        from_toml.fn_cycle_trigger = FnCycleTrigger::Tap;
         from_toml.apply_kv(|k| toml_pairs.iter().find(|(pk, _)| *pk == k).map(|(_, v)| *v));
         assert_eq!(from_toml.swipe_threshold_px, 220);
         assert_eq!(from_toml.fn_layer_mode, FnLayerMode::Both);
+        assert_eq!(from_toml.fn_cycle_trigger, FnCycleTrigger::Hold);
+        assert_eq!(from_toml.fn_cycle_hold_ms, 550);
         assert_eq!(from_toml.base_binds[InputId::PaddleLeft as usize], ActionBind::parse("F9"));
         assert_eq!(from_toml.fn_binds[InputId::SwipeDown as usize], ActionBind::parse("Alt+G"));
         assert_eq!(from_toml.base_binds[InputId::PsButton as usize], ActionBind::parse("Home"));

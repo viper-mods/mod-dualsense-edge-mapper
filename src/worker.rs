@@ -230,8 +230,12 @@ fn process_cycle(now_ms: u64, idle_ticks: &mut u32) -> bool {
 
         let params = cfg.gesture_params();
         if batch.is_empty() {
-            // No new report this 4 ms tick — still update timers, hold tails, and mouse holds.
+            // No new report this 4 ms tick — still advance hold timers (e.g. Fn hold-to-cycle-presets).
             suppress::update_mask(&cfg, true, menu_blocking, &snap.parsed, now_ms);
+            let events = rt.tracker.tick(now_ms, params);
+            for ev in events {
+                rt.dispatcher.apply_event(&mut sink, &cfg, ev, now_ms, menu_blocking);
+            }
         } else {
             // Process EVERY SINGLE drained HID report in exact chronological order!
             for report in &batch {

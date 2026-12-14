@@ -238,7 +238,7 @@
 <div class="wrap">
   <div class="hero">
     <div>
-      <h1>DualSense Edge &amp; Touchpad Mapper <span style="font-size:11px;color:var(--accent);font-weight:600;">v0.1.3</span></h1>
+      <h1>DualSense Edge &amp; Touchpad Mapper <span style="font-size:11px;color:var(--accent);font-weight:600;">v0.1.4</span></h1>
       <p>250 Hz shared read-only HID + synchronous per-frame Touchpad override — keeps 100% native PS5 haptics &amp; triggers untouched.</p>
     </div>
     <span class="badge" id="saveBadge">Ready</span>
@@ -578,6 +578,28 @@
       </div>
       <div class="row">
         <div class="row-info">
+          <strong>Fn Preset Cycle Trigger</strong>
+          <span>When Fn Mode is set to Cycle Presets: <b>Hold</b> cycles presets on hold while keeping quick Fn taps mappable; <b>Tap</b> cycles immediately on press.</span>
+        </div>
+        <div class="ctrl">
+          <select id="fn_cycle_trigger">
+            <option value="hold">Hold (Tap stays mappable)</option>
+            <option value="tap">Tap (Instant cycle)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <strong>Fn Cycle Hold Duration</strong>
+          <span>How long to hold Fn to cycle presets when Trigger is Hold (200&#8211;1200 ms, default 450 ms).</span>
+        </div>
+        <div class="ctrl">
+          <input type="range" id="fn_cycle_hold_ms" min="200" max="1200" step="50" />
+          <span class="val-pill" id="p_fn_cycle_hold_ms">450 ms</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
           <strong>Min Key Hold Duration (Fast Shifts)</strong>
           <span>Minimum key-down floor for fast paddle/button taps so rapid shifts never drop (default 55 ms).</span>
         </div>
@@ -791,6 +813,8 @@
     pulse_ms: 65,
     min_hold_ms: 55,
     fn_layer_mode: 0,
+    fn_cycle_trigger: "hold",
+    fn_cycle_hold_ms: 450,
     pause_in_menus: true,
     override_tp_click: 1,
     suppress_regular_btns: false,
@@ -945,6 +969,7 @@
     $("p_tap_max_ms").textContent = $("tap_max_ms").value + " ms";
     $("p_pulse_ms").textContent = $("pulse_ms").value + " ms";
     $("p_min_hold_ms").textContent = $("min_hold_ms").value + " ms";
+    $("p_fn_cycle_hold_ms").textContent = $("fn_cycle_hold_ms").value + " ms";
     $("p_mouse_btn_speed").textContent = $("mouse_btn_speed").value;
     $("p_ls_deadzone").textContent = $("ls_deadzone").value + "%";
     $("p_rs_deadzone").textContent = $("rs_deadzone").value + "%";
@@ -1016,7 +1041,14 @@
 
     const info = SLOTS.find((s) => s.key === selectedSlot) || SLOTS[2];
     const effLayer = info.fnEligible ? activeLayer : "base";
-    $("edTitle").textContent = "Selected: " + info.label + " (" + (effLayer === "fn" ? "Fn Shift Layer" : "Base Layer") + " \u00b7 " + presetName(activePresetIdx()) + ")";
+    const fnModeVal = Number((parsedDoc.mod || {}).fn_layer_mode || 0);
+    const fnTrigVal = String((parsedDoc.mod || {}).fn_cycle_trigger || DEFAULTS.fn_cycle_trigger).toLowerCase();
+    const isCycleHold = fnTrigVal !== "tap" && (
+      (info.key === "fn_left" && (fnModeVal === 4 || fnModeVal === 5)) ||
+      (info.key === "fn_right" && (fnModeVal === 4 || fnModeVal === 6))
+    );
+    const fnHint = isCycleHold ? " \u00b7 Tap Action (Hold cycles presets)" : "";
+    $("edTitle").textContent = "Selected: " + info.label + " (" + (effLayer === "fn" ? "Fn Shift Layer" : "Base Layer") + fnHint + " \u00b7 " + presetName(activePresetIdx()) + ")";
     $("edInput").value = getVal(info.key, effLayer);
 
     let totalBound = 0;
@@ -1046,6 +1078,9 @@
     const m = parsedDoc.mod || {};
     $("enabled").checked = m.enabled !== undefined ? !!m.enabled : DEFAULTS.enabled;
     $("fn_layer_mode").value = String(m.fn_layer_mode !== undefined ? Number(m.fn_layer_mode) : DEFAULTS.fn_layer_mode);
+    const rawTrig = m.fn_cycle_trigger !== undefined ? String(m.fn_cycle_trigger).toLowerCase() : DEFAULTS.fn_cycle_trigger;
+    $("fn_cycle_trigger").value = (rawTrig === "tap" || rawTrig === "1") ? "tap" : "hold";
+    $("fn_cycle_hold_ms").value = String(m.fn_cycle_hold_ms !== undefined ? Number(m.fn_cycle_hold_ms) : DEFAULTS.fn_cycle_hold_ms);
     $("preset_count").value = String(m.preset_count !== undefined ? Number(m.preset_count) : DEFAULTS.preset_count);
     $("tap_mode").value = String(m.tap_mode !== undefined ? Number(m.tap_mode) : DEFAULTS.tap_mode);
     $("swipe_threshold_px").value = String(m.swipe_threshold_px !== undefined ? Number(m.swipe_threshold_px) : DEFAULTS.swipe_threshold_px);
@@ -1070,6 +1105,8 @@
     const m = parsedDoc.mod || (parsedDoc.mod = {});
     m.enabled = $("enabled").checked;
     m.fn_layer_mode = Number($("fn_layer_mode").value);
+    m.fn_cycle_trigger = $("fn_cycle_trigger").value === "tap" ? "tap" : "hold";
+    m.fn_cycle_hold_ms = Number($("fn_cycle_hold_ms").value);
     m.preset_count = Number($("preset_count").value);
     m.tap_mode = Number($("tap_mode").value);
     m.swipe_threshold_px = Number($("swipe_threshold_px").value);
@@ -1442,7 +1479,7 @@
 
   // Wire settings inputs
   [
-    "enabled", "fn_layer_mode", "preset_count", "tap_mode", "swipe_threshold_px",
+    "enabled", "fn_layer_mode", "fn_cycle_trigger", "fn_cycle_hold_ms", "preset_count", "tap_mode", "swipe_threshold_px",
     "tap_max_ms", "pulse_ms", "min_hold_ms", "pause_in_menus", "override_tp_click",
     "suppress_regular_btns", "ls_mode", "rs_mode", "ls_deadzone", "rs_deadzone",
     "ls_mouse_sens", "rs_mouse_sens", "mouse_btn_speed"

@@ -33,7 +33,7 @@ use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.3";
+const MOD_VERSION: &str = "0.1.4";
 const TICK_MS: u64 = 16;
 const BUS_SCAN_MS: u64 = 4000;
 
@@ -105,12 +105,14 @@ fn register(m: &mut Mod) {
         let cfg = load_config(g, &toml_settings);
         let (base_n, fn_n) = cfg.bound_count();
         viper::log!(
-            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={}, override_tp={}, min_hold={}ms)",
+            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={}, fn_cycle={}:{}ms, override_tp={}, min_hold={}ms)",
             cfg.enabled,
             cfg.active_preset_idx() + 1,
             cfg.preset_count,
             cfg.active_preset_name(),
             cfg.fn_layer_mode.label(),
+            cfg.fn_cycle_trigger.as_str(),
+            cfg.fn_cycle_hold_ms,
             cfg.override_tp_click.label(),
             cfg.min_hold_ms
         );

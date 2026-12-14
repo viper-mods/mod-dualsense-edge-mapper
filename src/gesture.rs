@@ -415,12 +415,56 @@ impl FnLayerMode {
     }
 }
 
+/// How Fn buttons trigger Preset Cycling when `FnLayerMode` is set to a Preset Cycling mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FnCycleTrigger {
+    /// Hold Fn for `fn_cycle_hold_ms` to cycle presets; quick tap fires Fn's own mappable binding.
+    #[default]
+    Hold = 0,
+    /// Press Fn immediately cycles presets (classic tap behavior).
+    Tap = 1,
+}
+
+impl FnCycleTrigger {
+    pub fn parse_str(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "hold" | "0" => Some(Self::Hold),
+            "tap" | "1" => Some(Self::Tap),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hold => "hold",
+            Self::Tap => "tap",
+        }
+    }
+
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Hold => Self::Tap,
+            Self::Tap => Self::Hold,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hold => "Hold (Tap mappable)",
+            Self::Tap => "Tap (Instant)",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GestureParams {
     pub swipe_threshold_px: u16,
     pub tap_max_ms: u16,
     pub tap_mode: TapMode,
     pub fn_layer_mode: FnLayerMode,
+    pub fn_cycle_trigger: FnCycleTrigger,
+    pub fn_cycle_hold_ms: u16,
     pub ls_mode: StickMode,
     pub rs_mode: StickMode,
     pub ls_deadzone: u8,
@@ -434,6 +478,8 @@ impl Default for GestureParams {
             tap_max_ms: 320,
             tap_mode: TapMode::TapOnRelease,
             fn_layer_mode: FnLayerMode::Off,
+            fn_cycle_trigger: FnCycleTrigger::Hold,
+            fn_cycle_hold_ms: 450,
             ls_mode: StickMode::Off,
             rs_mode: StickMode::Off,
             ls_deadzone: 14,
@@ -588,6 +634,10 @@ pub struct GestureTracker {
     fn_r_used_as_shift: bool,
     fn_l_hold_layer: Option<bool>,
     fn_r_hold_layer: Option<bool>,
+    fn_l_preset_down_ms: Option<u64>,
+    fn_l_preset_fired: bool,
+    fn_r_preset_down_ms: Option<u64>,
+    fn_r_preset_fired: bool,
 
     prev_btn: [bool; DIGITAL_BTN_COUNT],
     btn_layer: [bool; DIGITAL_BTN_COUNT],
@@ -650,16 +700,54 @@ impl GestureTracker {
         }
     }
 
+    fn check_fn_preset_holds(&mut self, now_ms: u64, params: GestureParams, out: &mut Vec<GestureEvent>) {
+        if params.fn_cycle_trigger != FnCycleTrigger::Hold {
+            return;
+        }
+        let hold_ms = params.fn_cycle_hold_ms.clamp(200, 1200) as u64;
+        if let Some(start) = self.fn_l_preset_down_ms {
+            if !self.fn_l_preset_fired && now_ms.saturating_sub(start) >= hold_ms {
+                if let Some(delta) = params.fn_layer_mode.preset_delta_fn_left() {
+                    self.fn_l_preset_fired = true;
+                    out.push(GestureEvent::CyclePreset { delta });
+                }
+            }
+        }
+        if let Some(start) = self.fn_r_preset_down_ms {
+            if !self.fn_r_preset_fired && now_ms.saturating_sub(start) >= hold_ms {
+                if let Some(delta) = params.fn_layer_mode.preset_delta_fn_right() {
+                    self.fn_r_preset_fired = true;
+                    out.push(GestureEvent::CyclePreset { delta });
+                }
+            }
+        }
+    }
+
+    /// Advances time-based hold triggers (e.g. Hold-to-Cycle-Presets on Fn) even when no new
+    /// HID report arrived during the current 250 Hz tick.
+    pub fn tick(&mut self, now_ms: u64, params: GestureParams) -> Vec<GestureEvent> {
+        let mut out = Vec::new();
+        self.check_fn_preset_holds(now_ms, params, &mut out);
+        out
+    }
+
     /// Processes one parsed HID report at `now_ms` and returns any emitted [`GestureEvent`]s.
     pub fn update(&mut self, r: &ParsedReport, now_ms: u64, params: GestureParams) -> Vec<GestureEvent> {
         let mut out = Vec::new();
         let shift = self.shift_active(r, params);
+        let hold_ms = params.fn_cycle_hold_ms.clamp(200, 1200) as u64;
 
-        // 1. Fn Left (preset cycle, shift-layer modifier with solo-tap fallback, or direct hold).
+        // 1. Fn Left (preset cycle on Tap or Hold-with-mappable-tap, shift-layer modifier, or direct hold).
         if r.fn_left && !self.prev_fn_l {
             self.fn_l_used_as_shift = false;
+            self.fn_l_preset_down_ms = None;
+            self.fn_l_preset_fired = false;
             if let Some(delta) = params.fn_layer_mode.preset_delta_fn_left() {
-                out.push(GestureEvent::CyclePreset { delta });
+                if params.fn_cycle_trigger == FnCycleTrigger::Tap {
+                    out.push(GestureEvent::CyclePreset { delta });
+                } else {
+                    self.fn_l_preset_down_ms = Some(now_ms);
+                }
             } else if !params.fn_layer_mode.is_shift_fn_left() {
                 let layer = params.fn_layer_mode.is_shift_fn_right() && r.fn_right;
                 if layer {
@@ -669,7 +757,21 @@ impl GestureTracker {
                 out.push(GestureEvent::HoldStart { input: InputId::FnLeft, fn_layer: layer });
             }
         } else if !r.fn_left && self.prev_fn_l {
-            if let Some(layer) = self.fn_l_hold_layer.take() {
+            if let Some(start) = self.fn_l_preset_down_ms.take() {
+                let fired = core::mem::take(&mut self.fn_l_preset_fired);
+                if !fired {
+                    if let Some(delta) = params
+                        .fn_layer_mode
+                        .preset_delta_fn_left()
+                        .filter(|_| params.fn_cycle_trigger == FnCycleTrigger::Hold && now_ms.saturating_sub(start) >= hold_ms)
+                    {
+                        out.push(GestureEvent::CyclePreset { delta });
+                    } else {
+                        // Released before hold threshold -> fire Fn Left's own mapped tap input!
+                        out.push(GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false });
+                    }
+                }
+            } else if let Some(layer) = self.fn_l_hold_layer.take() {
                 out.push(GestureEvent::HoldEnd { input: InputId::FnLeft, fn_layer: layer });
             } else if params.fn_layer_mode.is_shift_fn_left() && !self.fn_l_used_as_shift {
                 out.push(GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false });
@@ -681,8 +783,14 @@ impl GestureTracker {
         // 2. Fn Right
         if r.fn_right && !self.prev_fn_r {
             self.fn_r_used_as_shift = false;
+            self.fn_r_preset_down_ms = None;
+            self.fn_r_preset_fired = false;
             if let Some(delta) = params.fn_layer_mode.preset_delta_fn_right() {
-                out.push(GestureEvent::CyclePreset { delta });
+                if params.fn_cycle_trigger == FnCycleTrigger::Tap {
+                    out.push(GestureEvent::CyclePreset { delta });
+                } else {
+                    self.fn_r_preset_down_ms = Some(now_ms);
+                }
             } else if !params.fn_layer_mode.is_shift_fn_right() {
                 let layer = params.fn_layer_mode.is_shift_fn_left() && r.fn_left;
                 if layer {
@@ -692,7 +800,21 @@ impl GestureTracker {
                 out.push(GestureEvent::HoldStart { input: InputId::FnRight, fn_layer: layer });
             }
         } else if !r.fn_right && self.prev_fn_r {
-            if let Some(layer) = self.fn_r_hold_layer.take() {
+            if let Some(start) = self.fn_r_preset_down_ms.take() {
+                let fired = core::mem::take(&mut self.fn_r_preset_fired);
+                if !fired {
+                    if let Some(delta) = params
+                        .fn_layer_mode
+                        .preset_delta_fn_right()
+                        .filter(|_| params.fn_cycle_trigger == FnCycleTrigger::Hold && now_ms.saturating_sub(start) >= hold_ms)
+                    {
+                        out.push(GestureEvent::CyclePreset { delta });
+                    } else {
+                        // Released before hold threshold -> fire Fn Right's own mapped tap input!
+                        out.push(GestureEvent::Pulse { input: InputId::FnRight, fn_layer: false });
+                    }
+                }
+            } else if let Some(layer) = self.fn_r_hold_layer.take() {
                 out.push(GestureEvent::HoldEnd { input: InputId::FnRight, fn_layer: layer });
             } else if params.fn_layer_mode.is_shift_fn_right() && !self.fn_r_used_as_shift {
                 out.push(GestureEvent::Pulse { input: InputId::FnRight, fn_layer: false });
@@ -700,6 +822,9 @@ impl GestureTracker {
             self.fn_r_used_as_shift = false;
         }
         self.prev_fn_r = r.fn_right;
+
+        // Fire Hold-to-Cycle-Preset immediately as soon as hold duration reaches threshold.
+        self.check_fn_preset_holds(now_ms, params, &mut out);
 
         // 3. Back Paddles (L4/R4) + 18 regular DualSense buttons + 8 analog stick 4-way directions.
         let states = digital_btn_states(r, params, &self.prev_btn);
@@ -1029,6 +1154,7 @@ mod tests {
         let mut tr = GestureTracker::new();
         let p = GestureParams {
             fn_layer_mode: FnLayerMode::PresetBoth,
+            fn_cycle_trigger: FnCycleTrigger::Tap,
             ls_mode: StickMode::Digital4Way,
             rs_mode: StickMode::Digital4Way,
             ls_deadzone: 30,
@@ -1036,7 +1162,7 @@ mod tests {
             ..Default::default()
         };
 
-        // Fn Left cycles -1, Fn Right cycles +1
+        // Tap trigger mode: Fn Left cycles -1 immediately, Fn Right cycles +1 immediately
         let mut r = rep(true, false, false, None, None);
         assert_eq!(tr.update(&r, 100, p), alloc::vec![GestureEvent::CyclePreset { delta: -1 }]);
         r.fn_left = false;
@@ -1073,5 +1199,50 @@ mod tests {
         assert!(dx > 15 && dy == 0, "expected positive X mouse delta, got ({dx}, {dy})");
         let (dx2, dy2) = compute_stick_mouse_delta(128, 0, 14, 20, 16, &mut acc);
         assert!(dx2 == 0 && dy2 < -15, "expected negative Y mouse delta, got ({dx2}, {dy2})");
+    }
+
+    #[test]
+    fn fn_preset_cycle_hold_mode_keeps_tap_mappable_and_cycles_on_hold() {
+        let mut tr = GestureTracker::new();
+        let p = GestureParams {
+            fn_layer_mode: FnLayerMode::PresetBoth,
+            fn_cycle_trigger: FnCycleTrigger::Hold,
+            fn_cycle_hold_ms: 450,
+            ..Default::default()
+        };
+
+        // 1. Short tap on Fn Left (< 450 ms) -> fires Pulse(FnLeft), does NOT cycle preset!
+        assert!(tr.update(&rep(true, false, false, None, None), 1000, p).is_empty());
+        assert!(tr.tick(1200, p).is_empty());
+        assert_eq!(
+            tr.update(&rep(false, false, false, None, None), 1250, p),
+            alloc::vec![GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false }]
+        );
+
+        // 2. Short tap on Fn Right (< 450 ms) -> fires Pulse(FnRight), does NOT cycle preset!
+        let mut fn_r_down = rep(false, false, false, None, None);
+        fn_r_down.fn_right = true;
+        assert!(tr.update(&fn_r_down, 1400, p).is_empty());
+        assert_eq!(
+            tr.update(&rep(false, false, false, None, None), 1600, p),
+            alloc::vec![GestureEvent::Pulse { input: InputId::FnRight, fn_layer: false }]
+        );
+
+        // 3. Sustained hold on Fn Right (>= 450 ms) -> cycles preset +1 at threshold via tick() even without new reports,
+        //    never double-fires, and does NOT fire Pulse(FnRight) on release!
+        assert!(tr.update(&fn_r_down, 2000, p).is_empty());
+        assert!(tr.tick(2449, p).is_empty());
+        assert_eq!(tr.tick(2450, p), alloc::vec![GestureEvent::CyclePreset { delta: 1 }]);
+        assert!(tr.tick(2600, p).is_empty());
+        assert!(tr.update(&fn_r_down, 2650, p).is_empty());
+        assert!(tr.update(&rep(false, false, false, None, None), 2700, p).is_empty());
+
+        // 4. Sustained hold on Fn Left (>= 450 ms) -> cycles preset -1, and release emits nothing!
+        assert!(tr.update(&rep(true, false, false, None, None), 3000, p).is_empty());
+        assert_eq!(
+            tr.update(&rep(true, false, false, None, None), 3500, p),
+            alloc::vec![GestureEvent::CyclePreset { delta: -1 }]
+        );
+        assert!(tr.update(&rep(false, false, false, None, None), 3600, p).is_empty());
     }
 }

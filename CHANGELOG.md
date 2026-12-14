@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.4
+
+- **Hold-to-Cycle Presets on Fn Buttons (Keeps Fn Taps Mappable!):**
+  - Added **Fn Cycle Trigger** (`fn_cycle_trigger`: `Hold (Tap stays mappable)` default, or `Tap (Instant)` for classic press-to-cycle) plus **Fn Cycle Hold Duration** (`fn_cycle_hold_ms`: `200–1200 ms`, default `450 ms`) in both the Launcher UI and in-game **Presets & Fn Mode** menu.
+  - When `Fn Button Mode` is set to Preset Cycling and Trigger is `Hold`:
+    - **Holding** `Fn Left` / `Fn Right` for `>= 450 ms` immediately cycles to the next/previous preset (with HUD toast) and suppresses its tap binding on release.
+    - **Quickly tapping** `Fn Left` / `Fn Right` (`< 450 ms`) fires that Fn button's own normal mappable tap input (honoring `min_hold_ms` / `pulse_ms`) without switching presets!
+  - Time-based hold cycling ticks continuously at 250 Hz even when no new HID reports arrive while holding the button.
+
 ## v0.1.3
 
 - **Zero-Leak Synchronous Per-Frame Touchpad Click Override:**

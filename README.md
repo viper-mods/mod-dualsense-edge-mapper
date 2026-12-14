@@ -12,7 +12,7 @@ Map **DualSense Edge** extra hardware buttons (`Fn Left`, `Fn Right`, `Left Back
   - **Touchpad Clicks & Taps:** 4-quadrant `Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right` with **synchronous per-frame native Change View override** (zero frame slippage)
   - **1-Finger & 2-Finger Swipes:** `Up`, `Down`, `Left`, `Right`
   - **250 Hz Zero-Drop Capture:** Gesture decoding and output dispatch run directly at 250 Hz on the HID worker thread with configurable **Minimum Key Hold** (`55 ms` default) and rapid-repress queuing so fast sequential shifts never drop
-  - **Saveable Presets & Fn Button Mode:** Save up to **6 named presets** and configure `Fn Left` / `Fn Right` to either act as a **Shift Layer** or **Cycle Presets** on the fly with an in-game HUD toast
+  - **Saveable Presets & Fn Button Mode:** Save up to **6 named presets** and configure `Fn Left` / `Fn Right` to either act as a **Shift Layer** or **Cycle Presets** (choose **Hold to Cycle** with configurable hold duration so quick Fn taps remain fully mappable, or **Tap to Cycle** for instant switching) with an in-game HUD toast
 - **Flexible Bindings & Full Mod Action Picker:**
   - **Any Keyboard Key or Combo** (e.g. `PageUp`, `F9`, `Ctrl+Shift+T`, `Numpad1`, `G`, `H`) — injected via both VIper's keyboard bus and Windows `SendInput` with hardware scan codes.
   - **Mouse Directions** (`mouse:up`, `mouse:down`, `mouse:left`, `mouse:right`) for smooth continuous mouse look/aim from any button, paddle, or touchpad zone.
