@@ -485,8 +485,14 @@ pub struct Config {
     pub fn_layer_mode: FnLayerMode,
     /// Trigger style when Fn is in a Preset Cycling mode (`Hold` keeps Fn tap mappable; `Tap` cycles immediately).
     pub fn_cycle_trigger: FnCycleTrigger,
-    /// Hold duration (ms) to cycle presets when `fn_cycle_trigger == Hold` (`200..=1200`, default `450`).
+    /// Hold duration (ms) to cycle presets / toggle Xbox Bridge when `fn_cycle_trigger == Hold`.
     pub fn_cycle_hold_ms: u16,
+    /// Behavior mode for DualSense Edge Back Paddles (L4/R4): Normal, Shift, Presets, or Xbox Bridge.
+    pub paddle_mode: FnLayerMode,
+    /// Trigger style for Back Paddles when set to Presets or Xbox Bridge (`Hold` keeps tap mappable).
+    pub paddle_trigger: FnCycleTrigger,
+    /// Hold duration (ms) for Back Paddles when `paddle_trigger == Hold` (`200..=1200`, default `450`).
+    pub paddle_hold_ms: u16,
     pub pause_in_menus: bool,
     pub override_tp_click: OverrideTouchpadMode,
     pub suppress_regular_btns: bool,
@@ -518,6 +524,9 @@ impl Default for Config {
             fn_layer_mode: FnLayerMode::Off,
             fn_cycle_trigger: FnCycleTrigger::Hold,
             fn_cycle_hold_ms: 450,
+            paddle_mode: FnLayerMode::Off,
+            paddle_trigger: FnCycleTrigger::Hold,
+            paddle_hold_ms: 450,
             pause_in_menus: true,
             override_tp_click: OverrideTouchpadMode::WhenBound,
             suppress_regular_btns: false,
@@ -548,6 +557,9 @@ impl Config {
             fn_layer_mode: self.fn_layer_mode,
             fn_cycle_trigger: self.fn_cycle_trigger,
             fn_cycle_hold_ms: self.fn_cycle_hold_ms,
+            paddle_mode: self.paddle_mode,
+            paddle_trigger: self.paddle_trigger,
+            paddle_hold_ms: self.paddle_hold_ms,
             ls_mode: self.ls_mode,
             rs_mode: self.rs_mode,
             ls_deadzone: self.ls_deadzone,
@@ -629,6 +641,9 @@ impl Config {
         kv.push((String::from("dsedge.fn_layer"), format!("{}", copy.fn_layer_mode as u8)));
         kv.push((String::from("dsedge.fn_cycle_trigger"), String::from(copy.fn_cycle_trigger.as_str())));
         kv.push((String::from("dsedge.fn_cycle_hold_ms"), format!("{}", copy.fn_cycle_hold_ms)));
+        kv.push((String::from("dsedge.paddle_mode"), format!("{}", copy.paddle_mode as u8)));
+        kv.push((String::from("dsedge.paddle_trigger"), String::from(copy.paddle_trigger.as_str())));
+        kv.push((String::from("dsedge.paddle_hold_ms"), format!("{}", copy.paddle_hold_ms)));
         kv.push((String::from("dsedge.pause_menus"), b(copy.pause_in_menus)));
         kv.push((
             String::from("dsedge.override_tp_click"),
@@ -723,6 +738,24 @@ impl Config {
             .and_then(|s| s.trim().parse::<u16>().ok())
         {
             self.fn_cycle_hold_ms = v.clamp(200, 1200);
+        }
+        if let Some(v) = get("dsedge.paddle_mode")
+            .or_else(|| get("paddle_mode"))
+            .and_then(|s| s.trim().parse::<u8>().ok())
+        {
+            self.paddle_mode = FnLayerMode::from_u8(v);
+        }
+        if let Some(v) = get("dsedge.paddle_trigger")
+            .or_else(|| get("paddle_trigger"))
+            .and_then(FnCycleTrigger::parse_str)
+        {
+            self.paddle_trigger = v;
+        }
+        if let Some(v) = get("dsedge.paddle_hold_ms")
+            .or_else(|| get("paddle_hold_ms"))
+            .and_then(|s| s.trim().parse::<u16>().ok())
+        {
+            self.paddle_hold_ms = v.clamp(200, 1200);
         }
         if let Some(v) = get("dsedge.pause_menus")
             .or_else(|| get("pause_in_menus"))
@@ -861,6 +894,9 @@ impl Config {
             String::from("fn_layer_mode"),
             String::from("fn_cycle_trigger"),
             String::from("fn_cycle_hold_ms"),
+            String::from("paddle_mode"),
+            String::from("paddle_trigger"),
+            String::from("paddle_hold_ms"),
             String::from("pause_in_menus"),
             String::from("override_tp_click"),
             String::from("suppress_regular_btns"),
@@ -1012,6 +1048,9 @@ mod tests {
             ("fn_cycle_hold_ms", "550"),
             ("xinput_bridge_mode", "2"),
             ("xinput_slot_policy", "1"),
+            ("paddle_mode", "7"),
+            ("paddle_trigger", "tap"),
+            ("paddle_hold_ms", "650"),
         ];
         let mut from_toml = Config::default();
         from_toml.fn_cycle_trigger = FnCycleTrigger::Tap;
@@ -1022,6 +1061,9 @@ mod tests {
         assert_eq!(from_toml.fn_cycle_hold_ms, 550);
         assert_eq!(from_toml.xinput_bridge_mode, XInputBridgeMode::FullSwap);
         assert_eq!(from_toml.xinput_slot_policy, XInputSlotPolicy::AlwaysSlot0);
+        assert_eq!(from_toml.paddle_mode, FnLayerMode::XInputBoth);
+        assert_eq!(from_toml.paddle_trigger, FnCycleTrigger::Tap);
+        assert_eq!(from_toml.paddle_hold_ms, 650);
         assert_eq!(from_toml.base_binds[InputId::PaddleLeft as usize], ActionBind::parse("F9"));
         assert_eq!(from_toml.fn_binds[InputId::SwipeDown as usize], ActionBind::parse("Alt+G"));
         assert_eq!(from_toml.base_binds[InputId::PsButton as usize], ActionBind::parse("Home"));

@@ -3,8 +3,10 @@
 //! Opens the controller strictly **read-only (`GENERIC_READ`)** with
 //! **`FILE_SHARE_READ | FILE_SHARE_WRITE`** and overlapped I/O (`FILE_FLAG_OVERLAPPED`) using
 //! dynamic PEB resolution of `hid.dll`, `setupapi.dll`, and `kernel32.dll` (zero static Windows
-//! imports). Never takes exclusive access and never writes output reports, preserving 100% native
-//! DualSense haptics, adaptive triggers, speaker audio, and DualSense Options compatibility.
+//! imports). Never takes exclusive access and **NEVER writes HID output/feature reports or
+//! touches DualSense Edge onboard firmware / NVRAM hardware profiles** — preserving 100% native
+//! DualSense haptics, adaptive triggers, speaker audio, hardware presets, and DualSense Options
+//! compatibility.
 //!
 //! Supports both:
 //! - **USB** input reports (`report[0] == 0x01`, 64 bytes, payload at offset 1)

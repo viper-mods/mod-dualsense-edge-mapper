@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.5-beta.2
+
+- **Toggle Virtual Xbox Bridge Directly in Fn Button Mode Menu:**
+  - Added `Toggle Xbox Bridge (Either Fn)`, `Toggle Xbox Bridge (Fn Left)`, and `Toggle Xbox Bridge (Fn Right)` directly to the **Fn Button Mode** selector (both Launcher UI and in-game **Presets & Fn Mode** menu).
+  - Honors **Fn Action Trigger** (`Hold` default / `Tap`) and **Fn Hold Duration** (`200–1200 ms`, default `450 ms`) so holding Fn toggles the Virtual Xbox Bridge (with HUD toast) while quick Fn taps remain fully mappable!
+- **First-Class Back Paddles Mode Menu (`paddle_mode`, `paddle_trigger`, `paddle_hold_ms`):**
+  - Added an equivalent **Back Paddles (L4/R4)** behavior menu in both the Launcher UI and a dedicated in-game **Back Paddles** menu supporting `Normal Mappable Buttons (Default)`, `Shift Layer (Left / Right / Either)`, `Cycle Presets (Both / Left / Right)`, and `Toggle Xbox Bridge (Both / Left / Right)` with independent **Hold (Tap stays mappable)** / **Tap (Instant)** and hold duration settings!
+- **Read-Only Firmware Safety Guarantee:**
+  - Explicitly documented in both code and Launcher UI: strictly software-only read-only HID — **NEVER** writes HID output/feature reports or modifies DualSense Edge onboard firmware / NVRAM hardware profiles.
+
 ## v0.1.5-beta.1
 
 - **Mod-Only Virtual Xbox (XInput) Bridge (Beta, Zero-Driver, Zero Double-Input):**

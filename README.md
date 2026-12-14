@@ -4,7 +4,7 @@ Map **DualSense Edge** extra hardware buttons (`Fn Left`, `Fn Right`, `Left Back
 
 ## Features
 
-- **Native Haptics Preserved:** Opens Sony DualSense Edge (`054C:0DF2`) and standard DualSense (`054C:0CE6`) strictly **read-only (`GENERIC_READ`, `FILE_SHARE_READ | FILE_SHARE_WRITE`)** over both **USB** (`0x01`, 64 B) and **Bluetooth** (`0x31`, 78 B). Works cleanly alongside Vodka, LARP, Darner, VIctory, and DualSense Options.
+- **Native Haptics & Onboard Firmware Safety:** Opens Sony DualSense Edge (`054C:0DF2`) and standard DualSense (`054C:0CE6`) strictly **read-only (`GENERIC_READ`, `FILE_SHARE_READ | FILE_SHARE_WRITE`)** over both **USB** (`0x01`, 64 B) and **Bluetooth** (`0x31`, 78 B) — **never writes to DualSense Edge onboard firmware or NVRAM hardware profiles** and works cleanly alongside Vodka, LARP, Darner, VIctory, and DualSense Options.
 - **Mod-Only Virtual Xbox (XInput) Bridge (Zero-Driver, Zero Double-Input):** Dynamically hooks `XInputGetState`, `XInputGetStateEx` (ordinal `100`), `XInputSetState`, and `XInputGetCapabilities` across loaded `xinput1_4`/`xinput1_3`/`xinput9_1_0` DLLs. In **Mod-Only** mode, calls from `GTA6.exe` and Windows/GameInput/Vodka runtimes pass straight through unmodified (100% native DualSense haptics & PS prompts!), while XInput-only mod DLLs receive live 250 Hz virtual Xbox state from your DualSense. Includes **Auto / Slot 0 / First Free** slot policy, optional **Full Swap** mode, and bindable **`xinput:toggle`** hot-swap!
 - **46 Base Inputs + Optional Fn Shift Layer (90 Mappable Slots):**
   - **Edge & System Buttons:** `Fn Left`, `Fn Right`, `Left Back Paddle (L4)`, `Right Back Paddle (R4)`, `PS Button`, `Mute Button`, `Create (Share)`, `Options`

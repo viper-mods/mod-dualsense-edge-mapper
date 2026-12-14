@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "viper-dualsense-edge-mapper"
-version = "0.1.5-beta.1"
+version = "0.1.5-beta.2"
 dependencies = [
  "viper",
  "viper-rt",

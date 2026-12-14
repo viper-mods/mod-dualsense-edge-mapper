@@ -175,6 +175,11 @@ impl Dispatcher {
         match ev {
             GestureEvent::CyclePreset { delta } => {
                 self.pending_home.push(PendingHomeAction::CyclePreset { delta });
+                DISPATCH_COUNT.fetch_add(1, Ordering::Relaxed);
+            }
+            GestureEvent::ToggleXInputBridge => {
+                self.pending_home.push(PendingHomeAction::ToggleXInputBridge);
+                DISPATCH_COUNT.fetch_add(1, Ordering::Relaxed);
             }
             GestureEvent::HoldStart { input, fn_layer } => {
                 let bind = cfg.binding(input, fn_layer);

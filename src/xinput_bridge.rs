@@ -768,6 +768,7 @@ pub fn stats() -> BridgeStats {
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod win_bridge {
     use super::*;
+    #[cfg(feature = "test-hook")]
     use alloc::format;
     use core::cell::UnsafeCell;
     use core::ffi::c_void;

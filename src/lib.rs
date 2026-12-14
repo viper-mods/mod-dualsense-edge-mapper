@@ -34,7 +34,7 @@ use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.5-beta.1";
+const MOD_VERSION: &str = "0.1.5-beta.2";
 const TICK_MS: u64 = 16;
 const BUS_SCAN_MS: u64 = 4000;
 
@@ -106,7 +106,7 @@ fn register(m: &mut Mod) {
         let cfg = load_config(g, &toml_settings);
         let (base_n, fn_n) = cfg.bound_count();
         viper::log!(
-            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={}, fn_cycle={}:{}ms, override_tp={}, min_hold={}ms, xinput={}/{})",
+            "dualsense-edge-mapper: v{MOD_VERSION} started (enabled={}, preset={}/{}:'{}', base_binds={base_n}, fn_binds={fn_n}, fn_mode={} [{}:{}ms], pad_mode={} [{}:{}ms], override_tp={}, min_hold={}ms, xinput={}/{})",
             cfg.enabled,
             cfg.active_preset_idx() + 1,
             cfg.preset_count,
@@ -114,6 +114,9 @@ fn register(m: &mut Mod) {
             cfg.fn_layer_mode.label(),
             cfg.fn_cycle_trigger.as_str(),
             cfg.fn_cycle_hold_ms,
+            cfg.paddle_mode.paddle_label(),
+            cfg.paddle_trigger.as_str(),
+            cfg.paddle_hold_ms,
             cfg.override_tp_click.label(),
             cfg.min_hold_ms,
             cfg.xinput_bridge_mode.label(),

@@ -341,23 +341,45 @@ impl StickMode {
     }
 }
 
+/// Special action triggered by a Left/Right Edge button pair (Fn buttons or Back Paddles).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecialEdgeAction {
+    CyclePreset(i8),
+    ToggleXInputBridge,
+}
+
+impl SpecialEdgeAction {
+    fn to_event(self) -> GestureEvent {
+        match self {
+            SpecialEdgeAction::CyclePreset(delta) => GestureEvent::CyclePreset { delta },
+            SpecialEdgeAction::ToggleXInputBridge => GestureEvent::ToggleXInputBridge,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FnLayerMode {
-    /// Fn Left and Fn Right act as regular independent buttons only.
+    /// Buttons act as regular independent mappable buttons only.
     #[default]
     Off = 0,
-    /// Holding Fn Left activates the Fn Shift Layer (quick solo press still fires Fn Left!).
+    /// Holding Left activates the Fn Shift Layer (quick solo press still fires Left!).
     FnLeft = 1,
-    /// Holding Fn Right activates the Fn Shift Layer.
+    /// Holding Right activates the Fn Shift Layer.
     FnRight = 2,
-    /// Holding either Fn Left or Fn Right activates the Fn Shift Layer.
+    /// Holding either Left or Right activates the Fn Shift Layer.
     Both = 3,
-    /// Fn Left = Previous Preset, Fn Right = Next Preset.
+    /// Left = Previous Preset, Right = Next Preset.
     PresetBoth = 4,
-    /// Fn Left cycles through enabled presets 1..N (Fn Right stays free to bind).
+    /// Left cycles through enabled presets 1..N (Right stays free to bind).
     PresetFnLeft = 5,
-    /// Fn Right cycles through enabled presets 1..N (Fn Left stays free to bind).
+    /// Right cycles through enabled presets 1..N (Left stays free to bind).
     PresetFnRight = 6,
+    /// Either Left or Right toggles the Virtual Xbox (XInput) Bridge.
+    XInputBoth = 7,
+    /// Left toggles the Virtual Xbox (XInput) Bridge (Right stays free to bind).
+    XInputLeft = 8,
+    /// Right toggles the Virtual Xbox (XInput) Bridge (Left stays free to bind).
+    XInputRight = 9,
 }
 
 impl FnLayerMode {
@@ -369,6 +391,9 @@ impl FnLayerMode {
             4 => Self::PresetBoth,
             5 => Self::PresetFnLeft,
             6 => Self::PresetFnRight,
+            7 => Self::XInputBoth,
+            8 => Self::XInputLeft,
+            9 => Self::XInputRight,
             _ => Self::Off,
         }
     }
@@ -380,18 +405,38 @@ impl FnLayerMode {
             Self::Both => Self::PresetBoth,
             Self::PresetBoth => Self::PresetFnLeft,
             Self::PresetFnLeft => Self::PresetFnRight,
-            Self::PresetFnRight => Self::Off,
+            Self::PresetFnRight => Self::XInputBoth,
+            Self::XInputBoth => Self::XInputLeft,
+            Self::XInputLeft => Self::XInputRight,
+            Self::XInputRight => Self::Off,
         }
     }
     pub fn label(self) -> &'static str {
         match self {
-            Self::Off => "Off",
+            Self::Off => "Off (Normal Btns)",
             Self::FnLeft => "Shift: Fn Left",
             Self::FnRight => "Shift: Fn Right",
             Self::Both => "Shift: Either Fn",
             Self::PresetBoth => "Presets: FnL/FnR",
             Self::PresetFnLeft => "Presets: Fn Left",
             Self::PresetFnRight => "Presets: Fn Right",
+            Self::XInputBoth => "Xbox: Either Fn",
+            Self::XInputLeft => "Xbox: Fn Left",
+            Self::XInputRight => "Xbox: Fn Right",
+        }
+    }
+    pub fn paddle_label(self) -> &'static str {
+        match self {
+            Self::Off => "Normal Buttons",
+            Self::FnLeft => "Shift: Left (L4)",
+            Self::FnRight => "Shift: Right (R4)",
+            Self::Both => "Shift: Either L4/R4",
+            Self::PresetBoth => "Presets: L4 / R4",
+            Self::PresetFnLeft => "Presets: Left (L4)",
+            Self::PresetFnRight => "Presets: Right (R4)",
+            Self::XInputBoth => "Xbox: Either L4/R4",
+            Self::XInputLeft => "Xbox: Left (L4)",
+            Self::XInputRight => "Xbox: Right (R4)",
         }
     }
     pub fn is_shift_fn_left(self) -> bool {
@@ -400,16 +445,18 @@ impl FnLayerMode {
     pub fn is_shift_fn_right(self) -> bool {
         matches!(self, Self::FnRight | Self::Both)
     }
-    pub fn preset_delta_fn_left(self) -> Option<i8> {
+    pub fn special_left(self) -> Option<SpecialEdgeAction> {
         match self {
-            Self::PresetBoth => Some(-1),
-            Self::PresetFnLeft => Some(1),
+            Self::PresetBoth => Some(SpecialEdgeAction::CyclePreset(-1)),
+            Self::PresetFnLeft => Some(SpecialEdgeAction::CyclePreset(1)),
+            Self::XInputBoth | Self::XInputLeft => Some(SpecialEdgeAction::ToggleXInputBridge),
             _ => None,
         }
     }
-    pub fn preset_delta_fn_right(self) -> Option<i8> {
+    pub fn special_right(self) -> Option<SpecialEdgeAction> {
         match self {
-            Self::PresetBoth | Self::PresetFnRight => Some(1),
+            Self::PresetBoth | Self::PresetFnRight => Some(SpecialEdgeAction::CyclePreset(1)),
+            Self::XInputBoth | Self::XInputRight => Some(SpecialEdgeAction::ToggleXInputBridge),
             _ => None,
         }
     }
@@ -465,6 +512,9 @@ pub struct GestureParams {
     pub fn_layer_mode: FnLayerMode,
     pub fn_cycle_trigger: FnCycleTrigger,
     pub fn_cycle_hold_ms: u16,
+    pub paddle_mode: FnLayerMode,
+    pub paddle_trigger: FnCycleTrigger,
+    pub paddle_hold_ms: u16,
     pub ls_mode: StickMode,
     pub rs_mode: StickMode,
     pub ls_deadzone: u8,
@@ -480,6 +530,9 @@ impl Default for GestureParams {
             fn_layer_mode: FnLayerMode::Off,
             fn_cycle_trigger: FnCycleTrigger::Hold,
             fn_cycle_hold_ms: 450,
+            paddle_mode: FnLayerMode::Off,
+            paddle_trigger: FnCycleTrigger::Hold,
+            paddle_hold_ms: 450,
             ls_mode: StickMode::Off,
             rs_mode: StickMode::Off,
             ls_deadzone: 14,
@@ -495,17 +548,17 @@ pub enum GestureEvent {
     HoldStart { input: InputId, fn_layer: bool },
     /// Physical button / paddle / touchpad click / stick direction released.
     HoldEnd { input: InputId, fn_layer: bool },
-    /// Discrete pulse gesture (touchpad tap, 1-finger swipe, 2-finger swipe, or solo Fn shift tap).
+    /// Discrete pulse gesture (touchpad tap, 1-finger swipe, 2-finger swipe, or solo Fn/Paddle tap).
     Pulse { input: InputId, fn_layer: bool },
     /// Cycle active preset by `delta` (`+1` next, `-1` previous).
     CyclePreset { delta: i8 },
+    /// Toggle the Mod-Only Virtual Xbox (XInput) Bridge on/off.
+    ToggleXInputBridge,
 }
 
-const DIGITAL_BTN_COUNT: usize = 28;
+const DIGITAL_BTN_COUNT: usize = 26;
 
 const DIGITAL_BTNS: [InputId; DIGITAL_BTN_COUNT] = [
-    InputId::PaddleLeft,
-    InputId::PaddleRight,
     InputId::PsButton,
     InputId::Mute,
     InputId::Create,
@@ -548,8 +601,6 @@ fn digital_btn_states(r: &ParsedReport, p: GestureParams, prev: &[bool; DIGITAL_
     let ls_dz = p.ls_deadzone.max(30);
     let rs_dz = p.rs_deadzone.max(30);
     [
-        r.paddle_left,
-        r.paddle_right,
         r.ps_home,
         r.mic_mute,
         r.create,
@@ -568,14 +619,14 @@ fn digital_btn_states(r: &ParsedReport, p: GestureParams, prev: &[bool; DIGITAL_
         r.r2,
         r.l3,
         r.r3,
-        ls_4 && stick_dir_hyst(r.ly, true, ls_dz, prev[20]),
-        ls_4 && stick_dir_hyst(r.ly, false, ls_dz, prev[21]),
-        ls_4 && stick_dir_hyst(r.lx, true, ls_dz, prev[22]),
-        ls_4 && stick_dir_hyst(r.lx, false, ls_dz, prev[23]),
-        rs_4 && stick_dir_hyst(r.ry, true, rs_dz, prev[24]),
-        rs_4 && stick_dir_hyst(r.ry, false, rs_dz, prev[25]),
-        rs_4 && stick_dir_hyst(r.rx, true, rs_dz, prev[26]),
-        rs_4 && stick_dir_hyst(r.rx, false, rs_dz, prev[27]),
+        ls_4 && stick_dir_hyst(r.ly, true, ls_dz, prev[18]),
+        ls_4 && stick_dir_hyst(r.ly, false, ls_dz, prev[19]),
+        ls_4 && stick_dir_hyst(r.lx, true, ls_dz, prev[20]),
+        ls_4 && stick_dir_hyst(r.lx, false, ls_dz, prev[21]),
+        rs_4 && stick_dir_hyst(r.ry, true, rs_dz, prev[22]),
+        rs_4 && stick_dir_hyst(r.ry, false, rs_dz, prev[23]),
+        rs_4 && stick_dir_hyst(r.rx, true, rs_dz, prev[24]),
+        rs_4 && stick_dir_hyst(r.rx, false, rs_dz, prev[25]),
     ]
 }
 
@@ -626,18 +677,22 @@ pub fn compute_stick_mouse_delta(
     (dx, dy)
 }
 
+/// Unified press/hold/shift/special-action state for one Edge hardware button (FnL/FnR/L4/R4).
+#[derive(Clone, Copy, Debug, Default)]
+struct EdgeBtnSlot {
+    prev_down: bool,
+    used_as_shift: bool,
+    hold_layer: Option<bool>,
+    special_down_ms: Option<u64>,
+    special_fired: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct GestureTracker {
-    prev_fn_l: bool,
-    prev_fn_r: bool,
-    fn_l_used_as_shift: bool,
-    fn_r_used_as_shift: bool,
-    fn_l_hold_layer: Option<bool>,
-    fn_r_hold_layer: Option<bool>,
-    fn_l_preset_down_ms: Option<u64>,
-    fn_l_preset_fired: bool,
-    fn_r_preset_down_ms: Option<u64>,
-    fn_r_preset_fired: bool,
+    fn_l: EdgeBtnSlot,
+    fn_r: EdgeBtnSlot,
+    pad_l: EdgeBtnSlot,
+    pad_r: EdgeBtnSlot,
 
     prev_btn: [bool; DIGITAL_BTN_COUNT],
     btn_layer: [bool; DIGITAL_BTN_COUNT],
@@ -668,11 +723,15 @@ impl GestureTracker {
 
     pub fn reset(&mut self) -> Vec<GestureEvent> {
         let mut out = Vec::new();
-        if let Some(layer) = self.fn_l_hold_layer.take() {
-            out.push(GestureEvent::HoldEnd { input: InputId::FnLeft, fn_layer: layer });
-        }
-        if let Some(layer) = self.fn_r_hold_layer.take() {
-            out.push(GestureEvent::HoldEnd { input: InputId::FnRight, fn_layer: layer });
+        for (slot, id) in [
+            (&mut self.fn_l, InputId::FnLeft),
+            (&mut self.fn_r, InputId::FnRight),
+            (&mut self.pad_l, InputId::PaddleLeft),
+            (&mut self.pad_r, InputId::PaddleRight),
+        ] {
+            if let Some(layer) = slot.hold_layer.take() {
+                out.push(GestureEvent::HoldEnd { input: id, fn_layer: layer });
+            }
         }
         for (i, &id) in DIGITAL_BTNS.iter().enumerate() {
             if self.prev_btn[i] {
@@ -689,144 +748,207 @@ impl GestureTracker {
     fn shift_active(&self, r: &ParsedReport, params: GestureParams) -> bool {
         (params.fn_layer_mode.is_shift_fn_left() && r.fn_left)
             || (params.fn_layer_mode.is_shift_fn_right() && r.fn_right)
+            || (params.paddle_mode.is_shift_fn_left() && r.paddle_left)
+            || (params.paddle_mode.is_shift_fn_right() && r.paddle_right)
     }
 
     fn mark_shift_used(&mut self, r: &ParsedReport, params: GestureParams) {
         if params.fn_layer_mode.is_shift_fn_left() && r.fn_left {
-            self.fn_l_used_as_shift = true;
+            self.fn_l.used_as_shift = true;
         }
         if params.fn_layer_mode.is_shift_fn_right() && r.fn_right {
-            self.fn_r_used_as_shift = true;
+            self.fn_r.used_as_shift = true;
+        }
+        if params.paddle_mode.is_shift_fn_left() && r.paddle_left {
+            self.pad_l.used_as_shift = true;
+        }
+        if params.paddle_mode.is_shift_fn_right() && r.paddle_right {
+            self.pad_r.used_as_shift = true;
         }
     }
 
-    fn check_fn_preset_holds(&mut self, now_ms: u64, params: GestureParams, out: &mut Vec<GestureEvent>) {
-        if params.fn_cycle_trigger != FnCycleTrigger::Hold {
+    fn check_one_edge_hold(
+        slot: &mut EdgeBtnSlot,
+        special: Option<SpecialEdgeAction>,
+        trigger: FnCycleTrigger,
+        hold_ms: u64,
+        now_ms: u64,
+        out: &mut Vec<GestureEvent>,
+    ) {
+        if trigger != FnCycleTrigger::Hold {
             return;
         }
-        let hold_ms = params.fn_cycle_hold_ms.clamp(200, 1200) as u64;
-        if let Some(start) = self.fn_l_preset_down_ms {
-            if !self.fn_l_preset_fired && now_ms.saturating_sub(start) >= hold_ms {
-                if let Some(delta) = params.fn_layer_mode.preset_delta_fn_left() {
-                    self.fn_l_preset_fired = true;
-                    out.push(GestureEvent::CyclePreset { delta });
-                }
-            }
-        }
-        if let Some(start) = self.fn_r_preset_down_ms {
-            if !self.fn_r_preset_fired && now_ms.saturating_sub(start) >= hold_ms {
-                if let Some(delta) = params.fn_layer_mode.preset_delta_fn_right() {
-                    self.fn_r_preset_fired = true;
-                    out.push(GestureEvent::CyclePreset { delta });
+        if let Some(start) = slot.special_down_ms {
+            if !slot.special_fired && now_ms.saturating_sub(start) >= hold_ms {
+                if let Some(act) = special {
+                    slot.special_fired = true;
+                    out.push(act.to_event());
                 }
             }
         }
     }
 
-    /// Advances time-based hold triggers (e.g. Hold-to-Cycle-Presets on Fn) even when no new
-    /// HID report arrived during the current 250 Hz tick.
+    fn check_all_edge_holds(&mut self, now_ms: u64, params: GestureParams, out: &mut Vec<GestureEvent>) {
+        let fn_hold = params.fn_cycle_hold_ms.clamp(200, 1200) as u64;
+        let pad_hold = params.paddle_hold_ms.clamp(200, 1200) as u64;
+        Self::check_one_edge_hold(&mut self.fn_l, params.fn_layer_mode.special_left(), params.fn_cycle_trigger, fn_hold, now_ms, out);
+        Self::check_one_edge_hold(&mut self.fn_r, params.fn_layer_mode.special_right(), params.fn_cycle_trigger, fn_hold, now_ms, out);
+        Self::check_one_edge_hold(&mut self.pad_l, params.paddle_mode.special_left(), params.paddle_trigger, pad_hold, now_ms, out);
+        Self::check_one_edge_hold(&mut self.pad_r, params.paddle_mode.special_right(), params.paddle_trigger, pad_hold, now_ms, out);
+    }
+
+    /// Advances time-based hold triggers (Fn & Back Paddle Hold-to-Cycle / Hold-to-Toggle-Xbox)
+    /// even when no new HID report arrived during the current 250 Hz tick.
     pub fn tick(&mut self, now_ms: u64, params: GestureParams) -> Vec<GestureEvent> {
         let mut out = Vec::new();
-        self.check_fn_preset_holds(now_ms, params, &mut out);
+        self.check_all_edge_holds(now_ms, params, &mut out);
         out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn step_edge_slot(
+        slot: &mut EdgeBtnSlot,
+        input: InputId,
+        down: bool,
+        is_shift_self: bool,
+        special: Option<SpecialEdgeAction>,
+        trigger: FnCycleTrigger,
+        hold_ms: u64,
+        other_shift_active: bool,
+        now_ms: u64,
+        out: &mut Vec<GestureEvent>,
+    ) -> bool {
+        let mut consumed_other_shift = false;
+        if down && !slot.prev_down {
+            slot.used_as_shift = false;
+            slot.special_down_ms = None;
+            slot.special_fired = false;
+            if let Some(act) = special {
+                if trigger == FnCycleTrigger::Tap {
+                    out.push(act.to_event());
+                } else {
+                    slot.special_down_ms = Some(now_ms);
+                }
+            } else if !is_shift_self {
+                let layer = other_shift_active;
+                if layer {
+                    consumed_other_shift = true;
+                }
+                slot.hold_layer = Some(layer);
+                out.push(GestureEvent::HoldStart { input, fn_layer: layer });
+            }
+        } else if !down && slot.prev_down {
+            if let Some(start) = slot.special_down_ms.take() {
+                let fired = core::mem::take(&mut slot.special_fired);
+                if !fired {
+                    if let Some(act) = special.filter(|_| {
+                        trigger == FnCycleTrigger::Hold && now_ms.saturating_sub(start) >= hold_ms
+                    }) {
+                        out.push(act.to_event());
+                    } else {
+                        // Released before hold threshold -> fire this button's own mapped tap input!
+                        out.push(GestureEvent::Pulse { input, fn_layer: false });
+                    }
+                }
+            } else if let Some(layer) = slot.hold_layer.take() {
+                out.push(GestureEvent::HoldEnd { input, fn_layer: layer });
+            } else if is_shift_self && !slot.used_as_shift {
+                out.push(GestureEvent::Pulse { input, fn_layer: false });
+            }
+            slot.used_as_shift = false;
+        }
+        slot.prev_down = down;
+        consumed_other_shift
     }
 
     /// Processes one parsed HID report at `now_ms` and returns any emitted [`GestureEvent`]s.
     pub fn update(&mut self, r: &ParsedReport, now_ms: u64, params: GestureParams) -> Vec<GestureEvent> {
         let mut out = Vec::new();
         let shift = self.shift_active(r, params);
-        let hold_ms = params.fn_cycle_hold_ms.clamp(200, 1200) as u64;
+        let fn_hold_ms = params.fn_cycle_hold_ms.clamp(200, 1200) as u64;
+        let pad_hold_ms = params.paddle_hold_ms.clamp(200, 1200) as u64;
 
-        // 1. Fn Left (preset cycle on Tap or Hold-with-mappable-tap, shift-layer modifier, or direct hold).
-        if r.fn_left && !self.prev_fn_l {
-            self.fn_l_used_as_shift = false;
-            self.fn_l_preset_down_ms = None;
-            self.fn_l_preset_fired = false;
-            if let Some(delta) = params.fn_layer_mode.preset_delta_fn_left() {
-                if params.fn_cycle_trigger == FnCycleTrigger::Tap {
-                    out.push(GestureEvent::CyclePreset { delta });
-                } else {
-                    self.fn_l_preset_down_ms = Some(now_ms);
-                }
-            } else if !params.fn_layer_mode.is_shift_fn_left() {
-                let layer = params.fn_layer_mode.is_shift_fn_right() && r.fn_right;
-                if layer {
-                    self.fn_r_used_as_shift = true;
-                }
-                self.fn_l_hold_layer = Some(layer);
-                out.push(GestureEvent::HoldStart { input: InputId::FnLeft, fn_layer: layer });
-            }
-        } else if !r.fn_left && self.prev_fn_l {
-            if let Some(start) = self.fn_l_preset_down_ms.take() {
-                let fired = core::mem::take(&mut self.fn_l_preset_fired);
-                if !fired {
-                    if let Some(delta) = params
-                        .fn_layer_mode
-                        .preset_delta_fn_left()
-                        .filter(|_| params.fn_cycle_trigger == FnCycleTrigger::Hold && now_ms.saturating_sub(start) >= hold_ms)
-                    {
-                        out.push(GestureEvent::CyclePreset { delta });
-                    } else {
-                        // Released before hold threshold -> fire Fn Left's own mapped tap input!
-                        out.push(GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false });
-                    }
-                }
-            } else if let Some(layer) = self.fn_l_hold_layer.take() {
-                out.push(GestureEvent::HoldEnd { input: InputId::FnLeft, fn_layer: layer });
-            } else if params.fn_layer_mode.is_shift_fn_left() && !self.fn_l_used_as_shift {
-                out.push(GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false });
-            }
-            self.fn_l_used_as_shift = false;
+        let fn_l_shift = params.fn_layer_mode.is_shift_fn_left() && r.fn_left;
+        let fn_r_shift = params.fn_layer_mode.is_shift_fn_right() && r.fn_right;
+        let pad_l_shift = params.paddle_mode.is_shift_fn_left() && r.paddle_left;
+        let pad_r_shift = params.paddle_mode.is_shift_fn_right() && r.paddle_right;
+
+        // 1. Fn Left
+        if Self::step_edge_slot(
+            &mut self.fn_l,
+            InputId::FnLeft,
+            r.fn_left,
+            params.fn_layer_mode.is_shift_fn_left(),
+            params.fn_layer_mode.special_left(),
+            params.fn_cycle_trigger,
+            fn_hold_ms,
+            fn_r_shift || pad_l_shift || pad_r_shift,
+            now_ms,
+            &mut out,
+        ) {
+            if fn_r_shift { self.fn_r.used_as_shift = true; }
+            if pad_l_shift { self.pad_l.used_as_shift = true; }
+            if pad_r_shift { self.pad_r.used_as_shift = true; }
         }
-        self.prev_fn_l = r.fn_left;
 
         // 2. Fn Right
-        if r.fn_right && !self.prev_fn_r {
-            self.fn_r_used_as_shift = false;
-            self.fn_r_preset_down_ms = None;
-            self.fn_r_preset_fired = false;
-            if let Some(delta) = params.fn_layer_mode.preset_delta_fn_right() {
-                if params.fn_cycle_trigger == FnCycleTrigger::Tap {
-                    out.push(GestureEvent::CyclePreset { delta });
-                } else {
-                    self.fn_r_preset_down_ms = Some(now_ms);
-                }
-            } else if !params.fn_layer_mode.is_shift_fn_right() {
-                let layer = params.fn_layer_mode.is_shift_fn_left() && r.fn_left;
-                if layer {
-                    self.fn_l_used_as_shift = true;
-                }
-                self.fn_r_hold_layer = Some(layer);
-                out.push(GestureEvent::HoldStart { input: InputId::FnRight, fn_layer: layer });
-            }
-        } else if !r.fn_right && self.prev_fn_r {
-            if let Some(start) = self.fn_r_preset_down_ms.take() {
-                let fired = core::mem::take(&mut self.fn_r_preset_fired);
-                if !fired {
-                    if let Some(delta) = params
-                        .fn_layer_mode
-                        .preset_delta_fn_right()
-                        .filter(|_| params.fn_cycle_trigger == FnCycleTrigger::Hold && now_ms.saturating_sub(start) >= hold_ms)
-                    {
-                        out.push(GestureEvent::CyclePreset { delta });
-                    } else {
-                        // Released before hold threshold -> fire Fn Right's own mapped tap input!
-                        out.push(GestureEvent::Pulse { input: InputId::FnRight, fn_layer: false });
-                    }
-                }
-            } else if let Some(layer) = self.fn_r_hold_layer.take() {
-                out.push(GestureEvent::HoldEnd { input: InputId::FnRight, fn_layer: layer });
-            } else if params.fn_layer_mode.is_shift_fn_right() && !self.fn_r_used_as_shift {
-                out.push(GestureEvent::Pulse { input: InputId::FnRight, fn_layer: false });
-            }
-            self.fn_r_used_as_shift = false;
+        if Self::step_edge_slot(
+            &mut self.fn_r,
+            InputId::FnRight,
+            r.fn_right,
+            params.fn_layer_mode.is_shift_fn_right(),
+            params.fn_layer_mode.special_right(),
+            params.fn_cycle_trigger,
+            fn_hold_ms,
+            fn_l_shift || pad_l_shift || pad_r_shift,
+            now_ms,
+            &mut out,
+        ) {
+            if fn_l_shift { self.fn_l.used_as_shift = true; }
+            if pad_l_shift { self.pad_l.used_as_shift = true; }
+            if pad_r_shift { self.pad_r.used_as_shift = true; }
         }
-        self.prev_fn_r = r.fn_right;
 
-        // Fire Hold-to-Cycle-Preset immediately as soon as hold duration reaches threshold.
-        self.check_fn_preset_holds(now_ms, params, &mut out);
+        // 3. Left Back Paddle (L4)
+        if Self::step_edge_slot(
+            &mut self.pad_l,
+            InputId::PaddleLeft,
+            r.paddle_left,
+            params.paddle_mode.is_shift_fn_left(),
+            params.paddle_mode.special_left(),
+            params.paddle_trigger,
+            pad_hold_ms,
+            fn_l_shift || fn_r_shift || pad_r_shift,
+            now_ms,
+            &mut out,
+        ) {
+            if fn_l_shift { self.fn_l.used_as_shift = true; }
+            if fn_r_shift { self.fn_r.used_as_shift = true; }
+            if pad_r_shift { self.pad_r.used_as_shift = true; }
+        }
 
-        // 3. Back Paddles (L4/R4) + 18 regular DualSense buttons + 8 analog stick 4-way directions.
+        // 4. Right Back Paddle (R4)
+        if Self::step_edge_slot(
+            &mut self.pad_r,
+            InputId::PaddleRight,
+            r.paddle_right,
+            params.paddle_mode.is_shift_fn_right(),
+            params.paddle_mode.special_right(),
+            params.paddle_trigger,
+            pad_hold_ms,
+            fn_l_shift || fn_r_shift || pad_l_shift,
+            now_ms,
+            &mut out,
+        ) {
+            if fn_l_shift { self.fn_l.used_as_shift = true; }
+            if fn_r_shift { self.fn_r.used_as_shift = true; }
+            if pad_l_shift { self.pad_l.used_as_shift = true; }
+        }
+
+        // Fire Hold-triggered special actions immediately on threshold crossing.
+        self.check_all_edge_holds(now_ms, params, &mut out);
+
+        // 5. 18 regular DualSense buttons + 8 analog stick 4-way directions.
         let states = digital_btn_states(r, params, &self.prev_btn);
         for (i, &id) in DIGITAL_BTNS.iter().enumerate() {
             let down = states[i];
@@ -1244,5 +1366,92 @@ mod tests {
             alloc::vec![GestureEvent::CyclePreset { delta: -1 }]
         );
         assert!(tr.update(&rep(false, false, false, None, None), 3600, p).is_empty());
+    }
+
+    #[test]
+    fn fn_and_back_paddles_support_xbox_bridge_toggle_shift_and_preset_modes() {
+        // A. Fn Left set to XInputLeft in Hold mode: tap fires FnLeft, hold toggles Xbox Bridge!
+        let mut tr = GestureTracker::new();
+        let p_fn_xb = GestureParams {
+            fn_layer_mode: FnLayerMode::XInputLeft,
+            fn_cycle_trigger: FnCycleTrigger::Hold,
+            fn_cycle_hold_ms: 450,
+            ..Default::default()
+        };
+        assert!(tr.update(&rep(true, false, false, None, None), 100, p_fn_xb).is_empty());
+        assert_eq!(
+            tr.update(&rep(false, false, false, None, None), 300, p_fn_xb),
+            alloc::vec![GestureEvent::Pulse { input: InputId::FnLeft, fn_layer: false }]
+        );
+        assert!(tr.update(&rep(true, false, false, None, None), 500, p_fn_xb).is_empty());
+        assert_eq!(tr.tick(950, p_fn_xb), alloc::vec![GestureEvent::ToggleXInputBridge]);
+        assert!(tr.update(&rep(false, false, false, None, None), 1000, p_fn_xb).is_empty());
+
+        // B. Fn Right set to XInputRight in Tap mode: immediate ToggleXInputBridge on press!
+        let p_fn_tap = GestureParams {
+            fn_layer_mode: FnLayerMode::XInputRight,
+            fn_cycle_trigger: FnCycleTrigger::Tap,
+            ..Default::default()
+        };
+        let mut fn_r = rep(false, false, false, None, None);
+        fn_r.fn_right = true;
+        assert_eq!(tr.update(&fn_r, 1200, p_fn_tap), alloc::vec![GestureEvent::ToggleXInputBridge]);
+        assert!(tr.update(&rep(false, false, false, None, None), 1250, p_fn_tap).is_empty());
+
+        // C. Back Paddles as Shift Layer (Left Paddle L4): holding L4 shifts Cross -> fn_layer=true!
+        let mut tr2 = GestureTracker::new();
+        let p_pad_shift = GestureParams {
+            paddle_mode: FnLayerMode::FnLeft,
+            ..Default::default()
+        };
+        assert!(tr2.update(&rep(false, true, false, None, None), 100, p_pad_shift).is_empty());
+        let mut combo = rep(false, true, false, None, None);
+        combo.cross = true;
+        assert_eq!(
+            tr2.update(&combo, 140, p_pad_shift),
+            alloc::vec![GestureEvent::HoldStart { input: InputId::Cross, fn_layer: true }]
+        );
+        assert_eq!(
+            tr2.update(&rep(false, true, false, None, None), 180, p_pad_shift),
+            alloc::vec![GestureEvent::HoldEnd { input: InputId::Cross, fn_layer: true }]
+        );
+        // Releasing L4 after using it as Shift emits NO solo tap!
+        assert!(tr2.update(&rep(false, false, false, None, None), 220, p_pad_shift).is_empty());
+
+        // D. Back Paddles as Cycle Presets (Hold) & Toggle Xbox Bridge (Hold/Tap):
+        let mut tr3 = GestureTracker::new();
+        let p_pad_preset = GestureParams {
+            paddle_mode: FnLayerMode::PresetBoth,
+            paddle_trigger: FnCycleTrigger::Hold,
+            paddle_hold_ms: 400,
+            ..Default::default()
+        };
+        // Short tap on L4 -> Pulse(PaddleLeft); hold L4 >= 400 ms -> CyclePreset(-1)
+        assert!(tr3.update(&rep(false, true, false, None, None), 100, p_pad_preset).is_empty());
+        assert_eq!(
+            tr3.update(&rep(false, false, false, None, None), 250, p_pad_preset),
+            alloc::vec![GestureEvent::Pulse { input: InputId::PaddleLeft, fn_layer: false }]
+        );
+        assert!(tr3.update(&rep(false, true, false, None, None), 400, p_pad_preset).is_empty());
+        assert_eq!(tr3.tick(800, p_pad_preset), alloc::vec![GestureEvent::CyclePreset { delta: -1 }]);
+        assert!(tr3.update(&rep(false, false, false, None, None), 850, p_pad_preset).is_empty());
+
+        // Right Paddle R4 set to Toggle Xbox Bridge (Hold): tap fires PaddleRight, hold toggles Xbox Bridge!
+        let p_pad_xb = GestureParams {
+            paddle_mode: FnLayerMode::XInputRight,
+            paddle_trigger: FnCycleTrigger::Hold,
+            paddle_hold_ms: 400,
+            ..Default::default()
+        };
+        let mut r4 = rep(false, false, false, None, None);
+        r4.paddle_right = true;
+        assert!(tr3.update(&r4, 1000, p_pad_xb).is_empty());
+        assert_eq!(
+            tr3.update(&rep(false, false, false, None, None), 1200, p_pad_xb),
+            alloc::vec![GestureEvent::Pulse { input: InputId::PaddleRight, fn_layer: false }]
+        );
+        assert!(tr3.update(&r4, 1400, p_pad_xb).is_empty());
+        assert_eq!(tr3.tick(1800, p_pad_xb), alloc::vec![GestureEvent::ToggleXInputBridge]);
+        assert!(tr3.update(&rep(false, false, false, None, None), 1850, p_pad_xb).is_empty());
     }
 }

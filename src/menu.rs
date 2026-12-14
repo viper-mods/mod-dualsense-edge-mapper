@@ -34,6 +34,7 @@ const PAGE_STICKS: u32 = 12;
 const PAGE_LS_4WAY: u32 = 13;
 const PAGE_RS_4WAY: u32 = 14;
 const PAGE_XINPUT: u32 = 15;
+const PAGE_PADDLES: u32 = 16;
 
 const LS_4WAY_INPUTS: [InputId; 4] = [
     InputId::LsUp,
@@ -230,7 +231,10 @@ impl EdgeMenu {
                     st.cfg.preset_count,
                     st.cfg.active_preset_name()
                 ))
-                .description("Switch/save named presets and choose Fn Shift Layer vs Fn Preset Cycling"),
+                .description("Switch/save named presets and set Fn Button Mode (Shift / Presets / Toggle Xbox Bridge)"),
+            Row::submenu("Back Paddles Mode")
+                .detail(st.cfg.paddle_mode.paddle_label())
+                .description("Configure L4/R4 Back Paddles: Normal / Shift Layer / Cycle Presets / Toggle Xbox Bridge"),
             Row::submenu("Virtual Xbox Bridge")
                 .detail(st.cfg.xinput_bridge_mode.label())
                 .description("Mod-Only virtual XInput controller for Xbox-only mods (keeps native PS5 haptics & prompts)"),
@@ -257,13 +261,13 @@ impl EdgeMenu {
         let mut rows = vec![
             Row::action("Fn Button Mode")
                 .detail(cfg.fn_layer_mode.label())
-                .description("Choose Shift Layer (Hold Fn) OR Cycle Presets (FnL/FnR cycles presets 1..N)"),
-            Row::action("Fn Cycle Trigger")
+                .description("Off / Shift Layer / Cycle Presets / Toggle Xbox Bridge (Either, Fn Left, or Fn Right)"),
+            Row::action("Fn Action Trigger")
                 .detail(cfg.fn_cycle_trigger.label())
-                .description("Hold: hold Fn to cycle presets while tap stays mappable | Tap: instant cycle on press"),
-            Row::action("Fn Cycle Hold Time")
+                .description("Hold: hold Fn for Presets or Xbox Bridge while tap stays mappable | Tap: instant on press"),
+            Row::action("Fn Hold Time")
                 .detail(format!("{} ms", cfg.fn_cycle_hold_ms))
-                .description("How long to hold Fn to cycle presets when Fn Cycle Trigger is Hold (200..1200 ms)"),
+                .description("How long to hold Fn to cycle presets or toggle Xbox Bridge when Trigger is Hold (200..1200 ms)"),
             Row::action("Enabled Preset Count")
                 .detail(format!("{} presets", cfg.preset_count))
                 .description("Number of presets Fn Preset Cycling rotates through (1 to 6)"),
@@ -278,6 +282,26 @@ impl EdgeMenu {
             );
         }
         rows
+    }
+
+    fn paddles_rows(cfg: &Config) -> Vec<Row> {
+        vec![
+            Row::action("Back Paddles Mode")
+                .detail(cfg.paddle_mode.paddle_label())
+                .description("Normal Buttons / Shift Layer / Cycle Presets / Toggle Xbox Bridge (Either, L4, or R4)"),
+            Row::action("Paddle Action Trigger")
+                .detail(cfg.paddle_trigger.label())
+                .description("Hold: hold paddle for Presets or Xbox Bridge while tap stays mappable | Tap: instant"),
+            Row::action("Paddle Hold Time")
+                .detail(format!("{} ms", cfg.paddle_hold_ms))
+                .description("How long to hold L4/R4 when Paddle Action Trigger is Hold (200..1200 ms, default 450 ms)"),
+            Row::action("Left Back Paddle (L4)")
+                .detail(cfg.binding(InputId::PaddleLeft, false).display_label())
+                .description("Enter: cycle Left Back Paddle base/tap binding (read-only HID; never touches Edge firmware!)"),
+            Row::action("Right Back Paddle (R4)")
+                .detail(cfg.binding(InputId::PaddleRight, false).display_label())
+                .description("Enter: cycle Right Back Paddle base/tap binding (read-only HID; never touches Edge firmware!)"),
+        ]
     }
 
     fn xinput_rows(cfg: &Config) -> Vec<Row> {
@@ -444,6 +468,7 @@ impl EdgeMenu {
         match page.id {
             PAGE_MAIN => page.set_rows(Self::main_rows(&st, &snap)),
             PAGE_PRESETS => page.set_rows(Self::presets_rows(&st.cfg)),
+            PAGE_PADDLES => page.set_rows(Self::paddles_rows(&st.cfg)),
             PAGE_XINPUT => page.set_rows(Self::xinput_rows(&st.cfg)),
             PAGE_STICKS => page.set_rows(Self::sticks_rows(&st.cfg)),
             PAGE_LS_4WAY => page.set_rows(Self::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false)),
@@ -500,15 +525,19 @@ impl MenuHandler for EdgeMenu {
                     menu.push(Page::new(PAGE_PRESETS, "Presets", Self::presets_rows(&st.cfg)));
                 }
                 (PAGE_MAIN, 4) => {
+                    let st = self.state.borrow();
+                    menu.push(Page::new(PAGE_PADDLES, "Back Paddles", Self::paddles_rows(&st.cfg)));
+                }
+                (PAGE_MAIN, 5) => {
                     xinput_bridge::install_or_rescan();
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_XINPUT, "Virtual Xbox Bridge", Self::xinput_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 5) => {
+                (PAGE_MAIN, 6) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_STICKS, "Stick Remapping", Self::sticks_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 6) => {
+                (PAGE_MAIN, 7) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_EDGE_BTNS,
@@ -516,7 +545,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &EDGE_SYSTEM_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 7) => {
+                (PAGE_MAIN, 8) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_REGULAR_BTNS,
@@ -524,7 +553,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &REGULAR_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 8) => {
+                (PAGE_MAIN, 9) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_TP_ZONES,
@@ -532,7 +561,7 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &TP_ZONE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 9) => {
+                (PAGE_MAIN, 10) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(
                         PAGE_SWIPES,
@@ -540,14 +569,68 @@ impl MenuHandler for EdgeMenu {
                         Self::bind_rows(&st.cfg, &SWIPE_INPUTS, false),
                     ));
                 }
-                (PAGE_MAIN, 10) => {
+                (PAGE_MAIN, 11) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_FN_LAYER, "Fn Shift Layer", Self::fn_layer_rows(&st.cfg)));
                 }
-                (PAGE_MAIN, 11) => {
+                (PAGE_MAIN, 12) => {
                     let st = self.state.borrow();
                     menu.push(Page::new(PAGE_SETTINGS, "Edge Settings", Self::settings_rows(&st.cfg)));
                 }
+                (PAGE_PADDLES, r) => match r {
+                    0 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.paddle_mode = st.cfg.paddle_mode.next();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    1 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.paddle_trigger = st.cfg.paddle_trigger.toggle();
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    2 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            st.cfg.paddle_hold_ms = if st.cfg.paddle_hold_ms >= 1200 {
+                                200
+                            } else {
+                                (st.cfg.paddle_hold_ms + 50).min(1200)
+                            };
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    3 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            let next = Self::cycle_binding(st.cfg.binding(InputId::PaddleLeft, false), now);
+                            *st.cfg.binding_mut(InputId::PaddleLeft, false) = next;
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    4 => {
+                        let cfg = {
+                            let mut st = self.state.borrow_mut();
+                            let next = Self::cycle_binding(st.cfg.binding(InputId::PaddleRight, false), now);
+                            *st.cfg.binding_mut(InputId::PaddleRight, false) = next;
+                            st.cfg.clone()
+                        };
+                        save_config(g, &cfg);
+                        self.refresh_page(menu);
+                    }
+                    _ => {}
+                },
                 (PAGE_XINPUT, r) => match r {
                     0 => {
                         let cfg = {
@@ -961,6 +1044,7 @@ mod tests {
         let titles = [
             "DualSense Edge",
             "Presets",
+            "Back Paddles",
             "Virtual Xbox Bridge",
             "Stick Remapping",
             "Left Stick 4-Way",
@@ -984,6 +1068,7 @@ mod tests {
         for rows in [
             EdgeMenu::main_rows(&st, &snap),
             EdgeMenu::presets_rows(&st.cfg),
+            EdgeMenu::paddles_rows(&st.cfg),
             EdgeMenu::xinput_rows(&st.cfg),
             EdgeMenu::sticks_rows(&st.cfg),
             EdgeMenu::bind_rows(&st.cfg, &LS_4WAY_INPUTS, false),
