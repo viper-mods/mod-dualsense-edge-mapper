@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.5
+
+Stable release of 0.1.5-beta.1 and beta.2 (the code is beta.2's). Thanks to bobinson for testing.
+
+- **New: Virtual Xbox (XInput) Bridge** for mods that only read Xbox controllers. In the default Mod-Only mode, only mod DLLs get the synthesized Xbox state; the game and system DLLs keep the native DualSense (haptics, adaptive triggers, PlayStation prompts). Full Swap and Off modes, a slot policy that leaves a real Xbox pad on slot 0 alone, and `xinput:toggle` to switch it live from any button, paddle or touchpad zone.
+- **New: Toggle Xbox Bridge in the Fn Button Mode menu** (Either Fn / Fn Left / Fn Right), using the Fn hold/tap trigger so quick Fn taps stay mappable.
+- **New: Back Paddles (L4/R4) menu**: normal mappable buttons, shift layer, preset cycling or Xbox Bridge toggle, with its own hold/tap trigger and hold time.
+- The mod only reads the controller: it never writes HID reports or changes the DualSense Edge's onboard profiles.
+
 ## v0.1.5-beta.2
 
 - **Toggle Virtual Xbox Bridge Directly in Fn Button Mode Menu:**

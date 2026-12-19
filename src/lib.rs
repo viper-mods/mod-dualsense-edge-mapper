@@ -34,7 +34,7 @@ use crate::menu::{EdgeMenu, MapperState};
 
 viper::register!(register);
 
-const MOD_VERSION: &str = "0.1.5-beta.2";
+const MOD_VERSION: &str = "0.1.5";
 const TICK_MS: u64 = 16;
 const BUS_SCAN_MS: u64 = 4000;
 
